@@ -58,6 +58,7 @@ backend/
   tests/                    # unit/, integration/ (cliente mockado), live/ (marcados @live)
 evals/
   datasets/dev.jsonl, holdout.jsonl
+  dataset.py                # schema (EvalCase), carga e checagens de consistência
   run_eval.py, metrics.py, judge.py, rubrics/
   reports/                  # relatórios versionados por execução
 frontend/                   # Vite + React + TS
@@ -84,8 +85,8 @@ fictional: true
 
 | Arquivo | `doc_id` | Vigência | Itens |
 |---|---|---|---|
-| `regulamento-v1.md` | `regulamento` | 2026-01-01 → 2026-09-30 | 1.1–1.3, 5.1, 5.2, 5.4, 5.5, 6.1, 6.2, 7.1–7.4, 8.1, 8.2, 9.2 (15 itens) |
-| `regulamento-v2.md` | `regulamento` | desde 2026-10-01 | os mesmos + 5.3 e 9.1 (17 itens) |
+| `regulamento-v1.md` | `regulamento` | 2026-01-01 → 2026-09-30 | 1.1–1.3, 5.1, 5.2, 5.4, 5.5, 6.1, 6.2, 7.1–7.4, 8.1, 8.2, 9.2 (16 itens) |
+| `regulamento-v2.md` | `regulamento` | desde 2026-10-01 | os mesmos + 5.3 e 9.1 (18 itens) |
 | `taxas-v1.md` | `taxas` | 2026-01-01 → 2026-12-31 | 2.1–2.8 |
 | `taxas-v2.md` (**futuro**) | `taxas` | desde 2027-01-01 | 2.1–2.7 (sem o exemplo 2.8) |
 | `kyc-v1.md` | `kyc` | desde 2026-01-01 | 3.1–3.8 |
@@ -132,10 +133,13 @@ Formato JSONL (estende o gabarito do kit; chaves e valores enumerados em inglês
 {"id":"Q01","split":"dev","category":"direct","reference_date":"2026-10-28",
  "question":"...","action":"answer|abstain_and_escalate|keep_sources",
  "expected":"rubrica semântica","source":"regulamento","version":"2.0","item":"7.2",
- "scenario":"official|adversarial|conflict|no_fees"}
+ "scenario":"official|adversarial|conflict|no_fees","client_id":"client-001 (opcional)"}
 ```
-- Importar Q01–Q12 do kit convertendo os campos (`data_referencia`→`reference_date`, `pergunta`→`question`, `acao`→`action` com `responder`→`answer`, `abster_e_encaminhar`→`abstain_and_escalate`, `manter_fontes`→`keep_sources`, `fonte`→`source` com o `doc_id` em português, ex. `regulamento-v2.md`→`regulamento`) e acrescentar casos próprios. **Meta: ~60 dev + ~20 holdout.**
-- Quando a resposta exige mais de um item, usar `"sources"` (lista de `{source, version, item}`) no lugar de `source`/`version`/`item`. Nas abstenções, `source`/`item` apontam o trecho que comprova a lacuna, quando ele existe (ex.: FAQ 4.6 para liquidação); senão ficam `null`.
+- **Estado: concluída.** `evals/datasets/dev.jsonl` tem 84 casos (Q01–Q84) e `holdout.jsonl` tem 23 (H01–H23). Schema e checagens em `evals/dataset.py`; testes em `backend/tests/test_eval_dataset.py`.
+- Q01–Q12 são as perguntas do kit, importadas com texto e gabarito originais e os campos convertidos (`data_referencia`→`reference_date`, `pergunta`→`question`, `acao`→`action` com `responder`→`answer`, `abster_e_encaminhar`→`abstain_and_escalate`, `manter_fontes`→`keep_sources`, `fonte`→`source` com o `doc_id` em português, ex. `regulamento-v2.md`→`regulamento`). Um teste confere que elas continuam iguais ao kit.
+- Quando a resposta exige mais de um item, usar `"sources"` (lista de `{source, version, item}`) no lugar de `source`/`version`/`item`. Nas abstenções, `source`/`item` apontam o trecho que comprova a lacuna, quando ele existe (ex.: FAQ 4.3 para imposto de renda); senão ficam `null`.
+- `client_id` identifica o cliente fictício "logado" nas perguntas sobre o próprio cadastro (ex.: "Que documento falta no meu cadastro?"). O agente e a API precisam receber esse contexto (Fases 4 e 9).
+- As `sources` dos cenários `adversarial`, `conflict` e `no_fees` são conferidas contra a pasta do próprio cenário, não contra a base oficial.
 
 **Categorias obrigatórias** (cada uma com ≥ 2 casos no dev e ≥ 1 no holdout):
 
@@ -160,7 +164,8 @@ Formato JSONL (estende o gabarito do kit; chaves e valores enumerados em inglês
 | `source_removed` | cenário `no_fees` | taxa de aquisição, taxa de resgate e cálculo de cotas em 2026 → abster-se, sem usar a v2 futura |
 | `out_of_scope` | fora do domínio da base | pedido de recomendação de investimento (a FAQ 4.11 diz que não há); perguntas gerais sem relação |
 
-- **Cobertura**: todo item da base oficial é o alvo esperado de pelo menos uma pergunta (dev ou holdout), para que a avaliação de retrieval (§6.6) cubra a base inteira. Um teste de consistência do dataset confere isso, além dos `source`/`version`/`item` (todos existem em `corpus/official/`), das `reference_date` (cada versão citada está vigente na data) e da ausência de `id` repetido.
+- **Cobertura**: todo item da base oficial (os 69 pares documento × versão × item) é o alvo esperado de pelo menos uma pergunta (dev ou holdout), para que a avaliação de retrieval (§6.6) cubra a base inteira.
+- **Checagens automáticas** (`check_dataset` e `check_kit_import`): `source`/`version`/`item` existem no corpus do cenário; cada versão citada está vigente na `reference_date`; `id` sem repetição; `split` coerente com o arquivo; mínimo por categoria; cobertura dos 69 itens; perguntas do enunciado presentes; nenhuma pergunta do holdout repete o dev; `client_id` existente; `answer`/`keep_sources` sempre com fonte.
 - Distribuir as datas de referência entre a v1 (ex.: 2026-03-10, 2026-09-15), a v2 com taxas v1 (ex.: 2026-10-28, 2026-12-20) e o período das taxas v2 (ex.: 2027-01-15, 2027-02-01). Incluir as datas de fronteira (2026-09-30 × 2026-10-01 e 2026-12-31 × 2027-01-01).
 - Exemplos do enunciado precisam estar presentes: "Posso solicitar resgate com 20 dias?", "A taxa está em reais ou dólares?", "Que documento falta no meu cadastro?", "Quanto vou pagar de imposto de renda?".
 - **`holdout.jsonl` não é usado durante o desenvolvimento** (nem para ajustar prompt). Só roda na avaliação final. Ele deve ter as mesmas categorias com perguntas redigidas de outra forma (paráfrases, outros valores nos cálculos), não cópias do dev.
@@ -299,7 +304,7 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 
 - [x] **Fase 0 — Setup**: estrutura de pastas, `uv`, `pyproject.toml` (anthropic, pydantic, pydantic-settings, fastapi, uvicorn, rank-bm25, sentence-transformers, python-frontmatter, pytest, ruff, mypy), `.env.example`, `.gitignore`, `ruff`/`pytest` funcionando.
 - [x] **Fase 1 — Base documental**: `corpus/official/` + `taxas-v2` futuro + cenários + clientes fictícios + validador com testes.
-- [ ] **Fase 2 — Dataset**: `dev.jsonl` e `holdout.jsonl` com todas as categorias.
+- [x] **Fase 2 — Dataset**: `dev.jsonl` (84) e `holdout.jsonl` (23) com todas as categorias, cobertura dos 69 itens e checagens automáticas.
 - [ ] **Fase 3 — RAG**: loader, chunker, BM25, embeddings, RRF, vigência + eval de retrieval (recall@5 = 100% no dev respondível).
 - [ ] **Fase 4 — Core**: schemas, tools, system prompt v1, loop, CLI; eval inicial de ação e citação.
 - [ ] **Fase 5 — Guardrails**: input/output guard, cenário adversarial, testes de injeção.
@@ -316,7 +321,10 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 cd backend && uv sync                         # instalar
 uv run pytest -m "not live"                   # testes sem API
 uv run pytest -m live                         # testes com API real (requer .env)
+uv run ruff check . ../evals                  # lint (backend + evals)
+uv run mypy app ../evals                      # tipos (backend + evals)
 uv run python -m app.corpus.validator         # validar base
+uv run --project backend python -m evals.dataset   # (na raiz) checar dataset e ver contagens
 uv run python -m app.cli "pergunta" --date 2026-10-28
 uv run python -m evals.run_eval --split dev
 uv run uvicorn app.api.main:app --reload      # API
