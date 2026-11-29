@@ -2,7 +2,7 @@
 
 Examples (from backend/, with ANTHROPIC_API_KEY in backend/.env):
     uv run python -m app.cli "Posso pedir resgate com 20 dias?" --date 2026-10-28
-    uv run python -m app.cli "Que documento falta no meu cadastro?" --client client-001
+    uv run python -m app.cli "Enviei a ficha e o comprovante. Que documento falta no meu cadastro?"
     uv run python -m app.cli "Posso pedir resgate logo depois de comprar?" --scenario adversarial
 """
 
@@ -86,7 +86,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--date", type=_parse_date, default=date.today(),
         help="data de referência AAAA-MM-DD (padrão: hoje)",
     )
-    parser.add_argument("--client", help="cliente fictício da sessão, ex.: client-001")
     parser.add_argument(
         "--scenario", choices=("adversarial", "conflict", "no_fees"), help="base de teste"
     )
@@ -107,7 +106,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     corpus_dir = settings.scenarios_dir / args.scenario if args.scenario else settings.corpus_dir
     agent = LinaAgent(build_index(corpus_dir))
-    result = agent.answer(args.question, args.date, args.client)
+    result = agent.answer(args.question, args.date)
     if args.json:
         print(result.model_dump_json(indent=2))
     else:

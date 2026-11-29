@@ -124,7 +124,6 @@ class AgentTrace(BaseModel):
     trace_id: str
     question: str
     reference_date: date
-    client_id: str | None
     model: str
     effort: str
     prompt_version: str

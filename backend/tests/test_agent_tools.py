@@ -19,7 +19,6 @@ from tests.conftest import FakeEmbedder
 
 TODAY = date(2026, 10, 28)
 BEFORE_V2 = date(2026, 9, 15)
-CLIENTS = get_settings().clients_dir
 
 
 @pytest.fixture(scope="module")
@@ -28,26 +27,25 @@ def index(tmp_path_factory: pytest.TempPathFactory) -> CorpusIndex:
     return build_index(get_settings().corpus_dir, FakeEmbedder(), Settings(cache_dir=cache_dir))
 
 
-def executor(index: CorpusIndex, day: date = TODAY, client_id: str | None = None) -> ToolExecutor:
-    return ToolExecutor(index, day, client_id, CLIENTS)
+def executor(index: CorpusIndex, day: date = TODAY) -> ToolExecutor:
+    return ToolExecutor(index, day)
 
 
 # --- definitions ----------------------------------------------------------------------------
 
 
-def test_tool_definitions_are_strict_and_have_no_date_or_client_inputs() -> None:
+def test_tool_definitions_are_strict_and_have_no_date_input() -> None:
     names = [tool["name"] for tool in TOOL_DEFINITIONS]
 
     assert names == [
         "search_passages", "get_item", "list_effective_documents", "calculate",
-        "check_kyc_checklist",
     ]
     for tool in TOOL_DEFINITIONS:
         schema = tool["input_schema"]
         assert tool["strict"] is True
         assert schema["additionalProperties"] is False
         assert set(schema["required"]) == set(schema["properties"])
-        assert not {"reference_date", "client_id"} & set(schema["properties"])
+        assert "reference_date" not in schema["properties"]
 
 
 def test_answer_schema_matches_model() -> None:
@@ -149,34 +147,6 @@ def test_safe_eval(expression: str, expected: float) -> None:
 def test_safe_eval_rejects(expression: str) -> None:
     with pytest.raises(ToolInputError):
         safe_eval(expression)
-
-
-# --- KYC ------------------------------------------------------------------------------------
-
-
-def test_kyc_checklist_reports_missing_document(index: CorpusIndex) -> None:
-    outcome = executor(index, client_id="client-001").execute("check_kyc_checklist", {})
-    summary = json.loads(outcome.content.split("\n\n")[0])
-
-    assert summary["missing"] == ["declaração de origem dos recursos simulados"]
-    assert {p.chunk_id for p in outcome.passages} == {"kyc@1.0#3.1", "kyc@1.0#3.2"}
-
-
-def test_kyc_checklist_complete(index: CorpusIndex) -> None:
-    outcome = executor(index, client_id="client-002").execute("check_kyc_checklist", {})
-
-    assert json.loads(outcome.content.split("\n\n")[0])["missing"] == []
-
-
-@pytest.mark.parametrize(("client_id", "message"), [
-    (None, "não há cliente identificado"),
-    ("../secret", "inválido"),
-    ("client-999", "não encontrado"),
-])
-def test_kyc_checklist_errors(index: CorpusIndex, client_id: str | None, message: str) -> None:
-    outcome = executor(index, client_id=client_id).execute("check_kyc_checklist", {})
-
-    assert outcome.is_error and message in outcome.content
 
 
 # --- formatting and citation guard ----------------------------------------------------------

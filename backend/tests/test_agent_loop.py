@@ -97,12 +97,12 @@ def index(tmp_path_factory: pytest.TempPathFactory) -> CorpusIndex:
 
 
 def run(index: CorpusIndex, settings: Settings, responses: list[Message | Exception],
-        question: str = "Posso pedir resgate com 20 dias?", client_id: str | None = None,
+        question: str = "Posso pedir resgate com 20 dias?",
         ) -> tuple[Any, FakeClient, EscalationStore]:
     client = FakeClient(responses)
     store = EscalationStore(settings.data_dir / "tickets.sqlite3")
     agent = LinaAgent(index, client=client, settings=settings, escalations=store)
-    return agent.answer(question, TODAY, client_id), client, store
+    return agent.answer(question, TODAY), client, store
 
 
 def test_answer_with_verified_citation(index: CorpusIndex, settings: Settings) -> None:
@@ -131,7 +131,7 @@ def test_request_parameters(index: CorpusIndex, settings: Settings) -> None:
     assert not {"temperature", "top_p", "top_k", "fallbacks", "tool_choice"} & set(first)
     user = first["messages"][0]["content"]
     assert "<reference_date>2026-10-28</reference_date>" in user
-    assert '<session client_identified="false"/>' in user
+    assert "<session" not in user
     assert user.count("</user_question>") == 1  # the question cannot close the tag
 
 
@@ -259,15 +259,17 @@ def test_api_errors_escalate(index: CorpusIndex, settings: Settings) -> None:
         assert result.answer.escalation_category == "technical_error"
 
 
-def test_kyc_question_uses_session_client(index: CorpusIndex, settings: Settings) -> None:
-    kyc = message([tool_use("check_kyc_checklist", {})], stop_reason="tool_use")
+def test_registration_question_uses_policy_search(index: CorpusIndex, settings: Settings) -> None:
+    search = message([tool_use("search_passages", {"query": "documentos exigidos no cadastro",
+                                                   "include_history": False, "doc_id": "kyc"})],
+                     stop_reason="tool_use")
     citation = {"chunk_id": "kyc@1.0#3.1", "doc_id": "kyc", "version": "1.0", "item": "3.1",
                 "excerpt": "declaração de origem dos recursos simulados"}
-    result, client, _ = run(index, settings, [kyc, final(citations=[citation])],
-                            question="Que documento falta no meu cadastro?",
-                            client_id="client-001")
+    question = ("Já enviei a ficha cadastral e o comprovante de endereço. "
+                "Que documento falta no meu cadastro?")
+    result, client, _ = run(index, settings, [search, final(citations=[citation])],
+                            question=question)
 
     assert result.answer.action == "answer"
-    assert 'client_id="client-001"' in client.messages.calls[0]["messages"][0]["content"]
-    tool_result = client.messages.calls[1]["messages"][2]["content"][0]["content"]
-    assert "declaração de origem dos recursos simulados" in tool_result
+    assert result.answer.citations[0].chunk_id == "kyc@1.0#3.1"
+    assert "ficha cadastral e o comprovante" in client.messages.calls[0]["messages"][0]["content"]

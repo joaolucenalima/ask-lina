@@ -1,9 +1,0 @@
-{
-  "client_id": "client-001",
-  "fictional": true,
-  "submitted_documents": [
-    "registration_form",
-    "proof_of_address"
-  ],
-  "mismatched_documents": []
-}

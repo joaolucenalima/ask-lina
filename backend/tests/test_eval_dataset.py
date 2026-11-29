@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from evals.dataset import (
     DATASETS_DIR,
     EvalCase,
+    SourceRef,
     check_dataset,
     check_kit_import,
     corpus_items,
@@ -95,10 +96,13 @@ def test_holdout_leak_is_reported(dev: list[EvalCase], holdout: list[EvalCase]) 
     assert any("H01" in error and "repete o dev" in error for error in check_dataset(dev, leaked))
 
 
-def test_unknown_client_is_reported(dev: list[EvalCase], holdout: list[EvalCase]) -> None:
-    broken = _replace(dev, "Q75", client_id="client-999")
+def test_kyc_case_without_policy_source_is_reported(
+    dev: list[EvalCase], holdout: list[EvalCase]
+) -> None:
+    broken = _replace(dev, "Q75", sources=[SourceRef(source="regulamento", version="2.0",
+                                                     item="5.4")])
 
-    assert any("client-999" in error for error in check_dataset(broken, holdout))
+    assert any("Q75" in error and "KYC" in error for error in check_dataset(broken, holdout))
 
 
 def test_kit_change_is_reported(dev: list[EvalCase]) -> None:

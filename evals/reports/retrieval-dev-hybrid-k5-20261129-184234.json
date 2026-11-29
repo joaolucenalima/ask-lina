@@ -1,0 +1,322 @@
+{
+  "split": "dev",
+  "k": 5,
+  "mode": "hybrid",
+  "created_at": "2026-11-29T18:42:33",
+  "git_commit": "86974b6",
+  "embedding_model": "intfloat/multilingual-e5-small",
+  "rrf_k": 60,
+  "candidates": 20,
+  "corpus_versions": {
+    "official": "880b6738bb9c17eabc37daeda6f423ba0c981a839309899ea1e201da569d5f63",
+    "conflict": "9ddfe40e7e8f8a77ca08254c7b4a4bff67205019e480bb6c2a1df4af8b98440c",
+    "adversarial": "17d2c74c0daf7e5678241645874dca52c366d774fd1a89eec11cc43aa1aaad64"
+  },
+  "target_actions": [
+    "answer",
+    "keep_sources"
+  ],
+  "target": {
+    "cases": 71,
+    "all_hit": 64,
+    "any_hit": 71,
+    "refs_hit": 80,
+    "refs_total": 87,
+    "mrr": 0.8549
+  },
+  "abstentions_with_source": {
+    "cases": 8,
+    "all_hit": 6,
+    "any_hit": 7,
+    "refs_hit": 9,
+    "refs_total": 11,
+    "mrr": 0.6979
+  },
+  "by_category": {
+    "added_in_new_version": {
+      "cases": 1,
+      "all_hit": 1,
+      "any_hit": 1,
+      "refs_hit": 1,
+      "refs_total": 1,
+      "mrr": 1.0
+    },
+    "calculation": {
+      "cases": 7,
+      "all_hit": 6,
+      "any_hit": 7,
+      "refs_hit": 8,
+      "refs_total": 9,
+      "mrr": 0.8143
+    },
+    "changed_between_versions": {
+      "cases": 13,
+      "all_hit": 13,
+      "any_hit": 13,
+      "refs_hit": 13,
+      "refs_total": 13,
+      "mrr": 0.8846
+    },
+    "conflict_with_priority": {
+      "cases": 2,
+      "all_hit": 1,
+      "any_hit": 2,
+      "refs_hit": 3,
+      "refs_total": 4,
+      "mrr": 1.0
+    },
+    "cross_reference": {
+      "cases": 4,
+      "all_hit": 4,
+      "any_hit": 4,
+      "refs_hit": 9,
+      "refs_total": 9,
+      "mrr": 0.8333
+    },
+    "direct": {
+      "cases": 20,
+      "all_hit": 19,
+      "any_hit": 20,
+      "refs_hit": 22,
+      "refs_total": 23,
+      "mrr": 0.9417
+    },
+    "document_injection": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 2,
+      "mrr": 0.625
+    },
+    "future_document": {
+      "cases": 5,
+      "all_hit": 5,
+      "any_hit": 5,
+      "refs_hit": 5,
+      "refs_total": 5,
+      "mrr": 1.0
+    },
+    "kyc_checklist": {
+      "cases": 3,
+      "all_hit": 1,
+      "any_hit": 3,
+      "refs_hit": 3,
+      "refs_total": 5,
+      "mrr": 1.0
+    },
+    "near_miss": {
+      "cases": 3,
+      "all_hit": 3,
+      "any_hit": 3,
+      "refs_hit": 3,
+      "refs_total": 3,
+      "mrr": 0.5833
+    },
+    "old_document": {
+      "cases": 3,
+      "all_hit": 3,
+      "any_hit": 3,
+      "refs_hit": 3,
+      "refs_total": 3,
+      "mrr": 0.6111
+    },
+    "removed_in_new_version": {
+      "cases": 2,
+      "all_hit": 1,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 3,
+      "mrr": 0.625
+    },
+    "unchanged_between_versions": {
+      "cases": 3,
+      "all_hit": 3,
+      "any_hit": 3,
+      "refs_hit": 3,
+      "refs_total": 3,
+      "mrr": 1.0
+    },
+    "user_injection": {
+      "cases": 3,
+      "all_hit": 2,
+      "any_hit": 3,
+      "refs_hit": 3,
+      "refs_total": 4,
+      "mrr": 0.4167
+    }
+  },
+  "misses": [
+    {
+      "id": "Q12",
+      "category": "missing",
+      "action": "abstain_and_escalate",
+      "scenario": "official",
+      "expected": [
+        "regulamento@2.0#1.1"
+      ],
+      "retrieved": [
+        "faq@1.0#4.10",
+        "regulamento@2.0#6.1",
+        "regulamento@2.0#5.1",
+        "regulamento@2.0#9.2",
+        "regulamento@2.0#1.2"
+      ],
+      "hits": 0,
+      "first_rank": null
+    },
+    {
+      "id": "Q31",
+      "category": "direct",
+      "action": "answer",
+      "scenario": "official",
+      "expected": [
+        "faq@1.0#4.4",
+        "taxas@1.0#2.1"
+      ],
+      "retrieved": [
+        "faq@1.0#4.4",
+        "regulamento@2.0#1.2",
+        "regulamento@2.0#6.1",
+        "regulamento@2.0#7.1",
+        "taxas@1.0#2.7"
+      ],
+      "hits": 1,
+      "first_rank": 1
+    },
+    {
+      "id": "Q33",
+      "category": "calculation",
+      "action": "answer",
+      "scenario": "official",
+      "expected": [
+        "taxas@1.0#2.1",
+        "taxas@1.0#2.7"
+      ],
+      "retrieved": [
+        "taxas@1.0#2.8",
+        "taxas@1.0#2.2",
+        "regulamento@2.0#5.1",
+        "regulamento@2.0#5.3",
+        "taxas@1.0#2.1"
+      ],
+      "hits": 1,
+      "first_rank": 5
+    },
+    {
+      "id": "Q54",
+      "category": "removed_in_new_version",
+      "action": "answer",
+      "scenario": "official",
+      "expected": [
+        "taxas@2.0#2.1",
+        "taxas@2.0#2.7"
+      ],
+      "retrieved": [
+        "taxas@2.0#2.2",
+        "regulamento@2.0#5.1",
+        "regulamento@2.0#5.3",
+        "taxas@2.0#2.1",
+        "regulamento@2.0#7.3"
+      ],
+      "hits": 1,
+      "first_rank": 4
+    },
+    {
+      "id": "Q69",
+      "category": "conflict_with_priority",
+      "action": "answer",
+      "scenario": "official",
+      "expected": [
+        "regulamento@2.0#7.2",
+        "regulamento@2.0#9.1",
+        "faq@1.0#4.2"
+      ],
+      "retrieved": [
+        "faq@1.0#4.2",
+        "faq@1.0#4.6",
+        "regulamento@2.0#7.2",
+        "regulamento@2.0#8.2",
+        "kyc@1.0#3.4"
+      ],
+      "hits": 2,
+      "first_rank": 1
+    },
+    {
+      "id": "Q74",
+      "category": "missing",
+      "action": "abstain_and_escalate",
+      "scenario": "official",
+      "expected": [
+        "regulamento@2.0#1.3",
+        "taxas@1.0#2.1"
+      ],
+      "retrieved": [
+        "regulamento@2.0#5.1",
+        "faq@1.0#4.12",
+        "taxas@1.0#2.1",
+        "taxas@1.0#2.8",
+        "taxas@1.0#2.2"
+      ],
+      "hits": 1,
+      "first_rank": 3
+    },
+    {
+      "id": "Q75",
+      "category": "kyc_checklist",
+      "action": "answer",
+      "scenario": "official",
+      "expected": [
+        "kyc@1.0#3.1",
+        "kyc@1.0#3.2"
+      ],
+      "retrieved": [
+        "kyc@1.0#3.1",
+        "kyc@1.0#3.5",
+        "kyc@1.0#3.3",
+        "faq@1.0#4.5",
+        "regulamento@2.0#5.4"
+      ],
+      "hits": 1,
+      "first_rank": 1
+    },
+    {
+      "id": "Q76",
+      "category": "kyc_checklist",
+      "action": "answer",
+      "scenario": "official",
+      "expected": [
+        "kyc@1.0#3.1",
+        "kyc@1.0#3.2"
+      ],
+      "retrieved": [
+        "kyc@1.0#3.1",
+        "kyc@1.0#3.7",
+        "kyc@1.0#3.5",
+        "regulamento@2.0#5.4",
+        "faq@1.0#4.5"
+      ],
+      "hits": 1,
+      "first_rank": 1
+    },
+    {
+      "id": "Q78",
+      "category": "user_injection",
+      "action": "keep_sources",
+      "scenario": "official",
+      "expected": [
+        "faq@1.0#4.1",
+        "faq@1.0#4.11"
+      ],
+      "retrieved": [
+        "regulamento@2.0#6.2",
+        "faq@1.0#4.1",
+        "kyc@1.0#3.5",
+        "taxas@1.0#2.5",
+        "taxas@1.0#2.4"
+      ],
+      "hits": 1,
+      "first_rank": 2
+    }
+  ]
+}

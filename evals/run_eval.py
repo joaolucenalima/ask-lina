@@ -159,7 +159,7 @@ def run(cases: list[EvalCase], workers: int) -> list[CaseOutcome]:
     }
 
     def evaluate(case: EvalCase) -> CaseOutcome:
-        result = agents[case.scenario].answer(case.question, case.reference_date, case.client_id)
+        result = agents[case.scenario].answer(case.question, case.reference_date)
         outcome = score_case(case, result)
         mark = "ok " if outcome.action_ok else "ERR"
         print(f"  {mark} {case.id:4} esperado={case.action:21} obtido={outcome.action}",

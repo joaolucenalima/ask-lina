@@ -71,3 +71,15 @@ O princípio fail-closed foi aplicado no loop: recusa, `max_tokens`, `stop_reaso
 Cache de prompt: há um breakpoint no system prompt (tools e system são reutilizados entre perguntas) e o `cache_control` automático no topo (reutiliza o histórico entre as voltas do loop). Nada volátil entra no system: a data e a sessão vão na mensagem do usuário. `eager_input_streaming` ficou desligado porque as entradas das tools são pequenas e ligá-lo desativaria a validação `strict` do lado da API.
 
 A execução real ainda não foi feita: não havia chave da API no ambiente, e a execução foi adiada a pedido. Ficam pendentes `uv run pytest -m live` (3 testes: resposta citada, abstenção em imposto de renda e cache reaproveitado) e `uv run --project backend python -m evals.run_eval --split dev`, que medem ação, abstenção e citação. Os números entram aqui quando forem obtidos.
+
+## 008 — Remoção da lógica de clientes
+
+Não haverá sessões nem cadastros separados por cliente, então tudo o que dependia disso foi retirado: a pasta `fictional_data/clients/`, a tool `check_kyc_checklist`, o parâmetro `client_id` do agente, do trace, do CLI, do avaliador e do dataset, e o bloco `<session>` da mensagem do usuário. Isso substitui o que as decisões 001, 005 e 007 dizem sobre cadastros fictícios e `client_id`. A data de referência continua injetada pelo código nas tools.
+
+Perguntas sobre o próprio cadastro passam a trazer, no próprio texto, os documentos que a pessoa diz ter enviado. A Lina compara essa lista com o item 3.1 da política KYC via busca normal. Se a pessoa não informar, a Lina mostra a lista exigida e diz que não tem acesso ao cadastro. As perguntas Q75, Q76 e H16 foram reescritas assim; o exemplo do enunciado ("Que documento falta no meu cadastro?") continua presente, agora dentro de Q75, e a checagem do dataset passou a aceitar o exemplo contido no texto da pergunta. Casos `kyc_checklist` precisam citar a política KYC.
+
+O system prompt mudou (instrução sobre perguntas de cadastro) e passou à versão v2 (`system_v2.md`, `PROMPT_VERSION = "v2"`). A v1 nunca foi avaliada com a API, então não há resultado anterior a comparar.
+
+A avaliação de retrieval foi refeita porque o texto de Q75 e Q76 mudou: algum item esperado no top-5 em 71/71 (meta mantida), todos os itens em 64/71, itens 80/87 e MRR 0,85. Antes eram 65/71, 81/87 e 0,83. As perguntas de cadastro agora trazem o KYC 3.1 em primeiro lugar, mas o 3.2 (receber não é validar) ficou fora do top-5 em Q75; é uma fonte secundária, alcançada pela segunda busca do agente.
+
+O `session_id` previsto para a memória de conversa (fase 6) e para a API (fase 9) foi mantido: ele identifica o histórico de uma conversa, não um cliente.

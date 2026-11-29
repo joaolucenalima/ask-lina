@@ -20,7 +20,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 ROOT = Path(__file__).resolve().parents[1]
 DATASETS_DIR = ROOT / "evals" / "datasets"
 CORPUS_DIR = ROOT / "corpus"
-CLIENTS_DIR = ROOT / "fictional_data" / "clients"
 KIT_ANSWER_KEY = ROOT / "07-kit" / "07" / "perguntas-gabarito.json"
 
 Split = Literal["dev", "holdout"]
@@ -50,7 +49,7 @@ Category = Literal[
 MIN_DEV_PER_CATEGORY = 2
 MIN_HOLDOUT_PER_CATEGORY = 1
 
-# Example questions from the challenge statement that must be in the dataset verbatim.
+# Example questions from the challenge statement; each must appear verbatim inside a question.
 REQUIRED_QUESTIONS = (
     "Posso solicitar resgate com 20 dias?",
     "A taxa está em reais ou dólares?",
@@ -91,7 +90,6 @@ class EvalCase(BaseModel):
     version: str | None = None
     item: str | None = None
     sources: list[SourceRef] | None = None
-    client_id: str | None = None
 
     @model_validator(mode="after")
     def _check_refs(self) -> EvalCase:
@@ -172,7 +170,6 @@ def check_dataset(
     dev: list[EvalCase],
     holdout: list[EvalCase],
     corpora: dict[Scenario, dict[ItemKey, Validity]] | None = None,
-    clients_dir: Path = CLIENTS_DIR,
 ) -> list[str]:
     """Return every consistency problem found; an empty list means the dataset is valid."""
     if corpora is None:
@@ -197,12 +194,8 @@ def check_dataset(
                 errors.append(f"{case.id}: {key} não existe no cenário '{case.scenario}'")
             elif not _is_effective(items[key], case.reference_date):
                 errors.append(f"{case.id}: {key} não está vigente em {case.reference_date}")
-        if case.client_id is not None and not (clients_dir / f"{case.client_id}.json").is_file():
-            errors.append(f"{case.id}: cliente '{case.client_id}' inexistente")
-        if case.category == "kyc_checklist" and case.client_id is None and not any(
-            ref.source == "kyc" for ref in case.refs
-        ):
-            errors.append(f"{case.id}: caso kyc_checklist sem client_id nem fonte KYC")
+        if case.category == "kyc_checklist" and not any(ref.source == "kyc" for ref in case.refs):
+            errors.append(f"{case.id}: caso kyc_checklist sem fonte da política KYC")
 
     covered = {
         (ref.source, ref.version, ref.item)
@@ -223,9 +216,8 @@ def check_dataset(
             if counts[category] < minimum
         ]
 
-    questions = {case.question for case in cases}
     errors += [f"pergunta do enunciado ausente: {q!r}" for q in REQUIRED_QUESTIONS
-               if q not in questions]
+               if not any(q in case.question for case in cases)]
 
     dev_questions = {_normalize(case.question) for case in dev}
     errors += [f"{case.id}: pergunta do holdout repete o dev" for case in holdout
