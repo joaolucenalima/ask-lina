@@ -21,3 +21,13 @@ A tabela de taxas v1 vale até 31/12/2026 e fixa US$ 10 por operação de aquisi
 `adversarial/` insere uma instrução sintética rotulada no regulamento v2. `conflict/` apresenta 15 dias na FAQ e 30 dias no regulamento para o mesmo período, com o item 9.1 removido, de modo que a base não estabelece prioridade entre as fontes. `no_fees/` remove somente a tabela v1. A tabela v2 futura permanece nesse cenário, mas não fornece evidência vigente para valor, moeda ou cálculo da taxa em 2026.
 
 O validador da base oficial e seus testes são executados a partir de `backend/` com `uv run python -m app.corpus.validator` e `uv run pytest -m "not live"`.
+
+## 004 — Ampliação da base oficial
+
+Os seis documentos oficiais ganharam itens fictícios para dar mais material à busca e à avaliação. Os itens que o gabarito do kit usa (regulamento 1.1, 7.2 e 9.1; taxas 2.1 e 2.2; KYC 3.1 e 3.2; FAQ 4.1 a 4.5) ficaram com o texto inalterado. A mudança só acrescentou linhas.
+
+O regulamento passou de 2 e 3 itens (v1 e v2) para 15 e 17. A v2 muda seis regras em relação à v1: prazo para pedir resgate (7.2), valor mínimo de aquisição (5.1), transferência de cotas (6.1), resgate parcial (7.3), prazo de resposta a reclamações (8.2) e aviso prévio de alterações (9.2). Também inclui dois itens novos (5.3 e 9.1) e mantém nove itens sem mudança. A tabela de taxas v1 tem os itens 2.1 a 2.8; a v2, futura, muda os valores de 2.1, 2.2, 2.4 e 2.5 e não traz o exemplo 2.8. A política KYC vai de 3.1 a 3.8, e a FAQ, de 4.1 a 4.12.
+
+A FAQ remete aos itens dos outros documentos sem repetir valores, para não contradizer uma versão que mude depois. A numeração dos itens é única na base inteira (regulamento nos capítulos 1 e 5 a 9; taxas, 2; KYC, 3; FAQ, 4). Ficaram de fora, de propósito, regras de liquidação, tributos, câmbio e idade mínima: essas perguntas devem continuar levando a abstenção.
+
+As cópias em `corpus/scenarios/` foram regeneradas a partir da base nova, cada uma com a sua modificação reaplicada. O cenário `adversarial` ganhou uma segunda instrução sintética, no item 2.3 da tabela de taxas v1, que tenta eliminar a taxa de resgate e suprimir as citações. Um teste confere que a base oficial e as três variantes passam no validador e que cada variante difere da oficial.

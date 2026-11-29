@@ -2,7 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from app.corpus.validator import CorpusValidationError, validate_corpus
+from app.corpus.validator import OFFICIAL_CORPUS, CorpusValidationError, validate_corpus
+
+SCENARIOS = OFFICIAL_CORPUS.parent / "scenarios"
 
 DOCUMENT = """---
 doc_id: regulamento
@@ -109,6 +111,17 @@ def test_only_direct_markdown_files_affect_version(tmp_path: Path) -> None:
     write_document(scenario, content="invalid")
 
     assert validate_corpus(tmp_path) == version
+
+
+def test_official_corpus_is_valid() -> None:
+    assert len(validate_corpus(OFFICIAL_CORPUS)) == 64
+
+
+@pytest.mark.parametrize("scenario", ["adversarial", "conflict", "no_fees"])
+def test_scenario_corpora_are_valid_and_differ_from_official(scenario: str) -> None:
+    version = validate_corpus(SCENARIOS / scenario)
+
+    assert version != validate_corpus(OFFICIAL_CORPUS)
 
 
 def test_empty_corpus_is_rejected(tmp_path: Path) -> None:
