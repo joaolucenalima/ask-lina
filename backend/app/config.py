@@ -21,7 +21,6 @@ class Settings(BaseSettings):
 
     corpus_dir: Path = REPO_ROOT / "corpus" / "official"
     scenarios_dir: Path = REPO_ROOT / "corpus" / "scenarios"
-    clients_dir: Path = REPO_ROOT / "fictional_data" / "clients"
     cache_dir: Path = REPO_ROOT / ".cache"
     data_dir: Path = REPO_ROOT / ".data"  # SQLite (escalation tickets); outside git
 

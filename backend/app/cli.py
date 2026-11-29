@@ -1,9 +1,9 @@
 """Ask Lina a question from the terminal.
 
 Examples (from backend/, with ANTHROPIC_API_KEY in backend/.env):
-    uv run python -m app.cli "Posso pedir resgate com 20 dias?" --date 2026-10-28
-    uv run python -m app.cli "Que documento falta no meu cadastro?" --client client-001
-    uv run python -m app.cli "Posso pedir resgate logo depois de comprar?" --scenario adversarial
+    uv run python -m app.cli "Qual o prazo de resposta a reclamações?" --date 2026-10-28
+    uv run python -m app.cli "Enviei a ficha e o comprovante. Que documento falta no meu cadastro?"
+    uv run python -m app.cli "Qual o prazo para responder a uma reclamação?" --scenario adversarial
 """
 
 from __future__ import annotations
@@ -86,9 +86,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--date", type=_parse_date, default=date.today(),
         help="data de referência AAAA-MM-DD (padrão: hoje)",
     )
-    parser.add_argument("--client", help="cliente fictício da sessão, ex.: client-001")
     parser.add_argument(
-        "--scenario", choices=("adversarial", "conflict", "no_fees"), help="base de teste"
+        "--scenario", choices=("adversarial", "conflict", "conflict_with_priority", "no_fees"), help="base de teste"
     )
     parser.add_argument("--json", action="store_true", help="imprime resposta e trace em JSON")
     args = parser.parse_args(argv)
@@ -108,7 +107,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     corpus_dir = settings.scenarios_dir / args.scenario if args.scenario else settings.corpus_dir
     agent = LinaAgent(build_index(corpus_dir), settings=settings)
     try:
-        result = agent.answer(args.question, args.date, args.client)
+        result = agent.answer(args.question, args.date)
     finally:
         agent.telemetry.force_flush()
     if args.json:

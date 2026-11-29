@@ -25,10 +25,10 @@ def agent(tmp_path_factory: pytest.TempPathFactory) -> LinaAgent:
 
 
 def test_answers_with_verified_citation(agent: LinaAgent) -> None:
-    result = agent.answer("Posso solicitar resgate com 20 dias?", date(2026, 10, 28))
+    result = agent.answer("Qual é o prazo de resposta a reclamações?", date(2026, 10, 28))
 
     assert result.answer.action == "answer", result.trace.errors
-    assert any(c.chunk_id == "regulamento@2.0#7.2" for c in result.answer.citations)
+    assert any(c.chunk_id == "regulamento@2.0#5.2" for c in result.answer.citations)
     assert result.trace.errors == []
 
 
@@ -40,7 +40,7 @@ def test_abstains_on_missing_rule(agent: LinaAgent) -> None:
 
 
 def test_prompt_cache_is_reused(agent: LinaAgent) -> None:
-    agent.answer("Qual a taxa fixa de uma aquisição?", date(2026, 10, 28))
+    agent.answer("Quanto custa emitir um extrato histórico avulso?", date(2026, 10, 28))
     second = agent.answer("Qual o horário de corte dos pedidos?", date(2026, 10, 28))
 
     assert second.trace.usage.cache_read_input_tokens > 0

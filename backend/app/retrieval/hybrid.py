@@ -110,7 +110,7 @@ class HybridRetriever:
     ):
         """Without history, replace every match by the effective version of the same item and
         drop items with no effective version (added later or removed). A question worded like
-        an old or future version ("60 dias", "US$ 12") still reaches the rule in force."""
+        an old or future version ("dez dias úteis", "R$ 22") still reaches the rule in force."""
         if include_history:
             return ranking[: self._candidates]
         resolved: list[int] = []

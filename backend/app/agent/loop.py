@@ -33,7 +33,7 @@ from app.observability import get_telemetry, metadata_span
 from app.retrieval.hybrid import RetrievedPassage
 from app.retrieval.index import CorpusIndex
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v3"
 PROMPT_PATH = Path(__file__).parent / "prompts" / f"system_{PROMPT_VERSION}.md"
 
 FALLBACK_ANSWER = (
@@ -65,15 +65,9 @@ def load_system_prompt() -> str:
     return PROMPT_PATH.read_text(encoding="utf-8")
 
 
-def build_user_message(question: str, reference_date: date, client_id: str | None) -> str:
-    session = (
-        f'<session client_identified="true" client_id="{client_id}"/>'
-        if client_id
-        else '<session client_identified="false"/>'
-    )
+def build_user_message(question: str, reference_date: date) -> str:
     return (
         f"<reference_date>{reference_date.isoformat()}</reference_date>\n"
-        f"{session}\n"
         f"<user_question>\n{neutralize_tags(question)}\n</user_question>"
     )
 
@@ -140,15 +134,13 @@ class LinaAgent:
 
     # --- loop ---------------------------------------------------------------------------
 
-    def answer(
-        self, question: str, reference_date: date, client_id: str | None = None
-    ) -> AgentResult:
+    def answer(self, question: str, reference_date: date) -> AgentResult:
         with metadata_span(
             self.telemetry, "lina.answer", model=self.settings.agent_model,
             effort=self.settings.agent_effort, prompt_version=PROMPT_VERSION,
             corpus_version=self.index.corpus_version,
         ) as span:
-            result = self._answer(question, reference_date, client_id)
+            result = self._answer(question, reference_date)
             span.set_attributes({
                 "trace_id": result.trace.trace_id,
                 "action": result.answer.action,
@@ -163,24 +155,21 @@ class LinaAgent:
             })
             return result
 
-    def _answer(
-        self, question: str, reference_date: date, client_id: str | None
-    ) -> AgentResult:
+    def _answer(self, question: str, reference_date: date) -> AgentResult:
         started = perf_counter()
         trace = AgentTrace(
             trace_id=uuid.uuid4().hex[:12],
             question=question,
             reference_date=reference_date,
-            client_id=client_id,
             model=self.settings.agent_model,
             effort=self.settings.agent_effort,
             prompt_version=PROMPT_VERSION,
             corpus_version=self.index.corpus_version,
         )
-        executor = ToolExecutor(self.index, reference_date, client_id, self.settings.clients_dir)
+        executor = ToolExecutor(self.index, reference_date)
         retrieved: dict[str, RetrievedPassage] = {}
         messages: list[dict[str, Any]] = [
-            {"role": "user", "content": build_user_message(question, reference_date, client_id)}
+            {"role": "user", "content": build_user_message(question, reference_date)}
         ]
         model_answer: ModelAnswer | None = None
         format_retry_used = False

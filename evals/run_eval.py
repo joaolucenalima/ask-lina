@@ -167,7 +167,7 @@ def run(cases: list[EvalCase], workers: int) -> list[CaseOutcome]:
             telemetry, "lina.eval.case", case_id=case.id,
             category=case.category, scenario=case.scenario, expected_action=case.action,
         ) as span:
-            result = agents[case.scenario].answer(case.question, case.reference_date, case.client_id)
+            result = agents[case.scenario].answer(case.question, case.reference_date)
             outcome = score_case(case, result)
             span.set_attributes({
                 "trace_id": outcome.trace_id,

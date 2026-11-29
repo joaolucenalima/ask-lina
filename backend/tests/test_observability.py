@@ -18,7 +18,7 @@ from app.retrieval.index import build_index
 from evals import run_eval
 from evals.dataset import EvalCase
 from tests.conftest import FakeEmbedder
-from tests.test_agent_loop import CITATION_72, SEARCH_72, TODAY, FakeClient, final
+from tests.test_agent_loop import COMPLAINT_CITATION, SEARCH_COMPLAINTS, TODAY, FakeClient, final
 
 
 def completed_spans(exporter: SpanExporter) -> list[ReadableSpan]:
@@ -50,14 +50,14 @@ def agent(tmp_path: Path, telemetry: tuple[logfire.Logfire, SpanExporter]) -> Li
     index = build_index(settings.corpus_dir, FakeEmbedder(), settings)
     return LinaAgent(
         index, settings=settings, telemetry=telemetry[0],
-        client=FakeClient([SEARCH_72, final(citations=[CITATION_72])]),
+        client=FakeClient([SEARCH_COMPLAINTS, final(citations=[COMPLAINT_CITATION])]),
     )
 
 
 def test_agent_spans_include_usage_guard_and_trace_id(
     agent: LinaAgent, telemetry: tuple[logfire.Logfire, SpanExporter]
 ) -> None:
-    result = agent.answer("private-question-sentinel", TODAY, "private-client-sentinel")
+    result = agent.answer("private-question-sentinel", TODAY)
     spans = completed_spans(telemetry[1])
     root = next(span for span in spans if span.name == "lina.answer")
     model = [span for span in spans if span.name == "lina.model"]
@@ -74,7 +74,7 @@ def test_agent_spans_include_usage_guard_and_trace_id(
     }
     assert all(span.parent == root.context for span in spans if span is not root)
     exported = json.dumps(telemetry[1].exported_spans_as_dict())
-    for value in ("private-question-sentinel", "private-client-sentinel", "Resposta da Lina."):
+    for value in ("private-question-sentinel", "Resposta da Lina."):
         assert value not in exported
 
 

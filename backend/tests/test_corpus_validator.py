@@ -8,7 +8,7 @@ SCENARIOS = OFFICIAL_CORPUS.parent / "scenarios"
 
 DOCUMENT = """---
 doc_id: regulamento
-title: Regulamento da Estrutura Horizonte — FICTÍCIO
+title: Regulamento de teste — FICTÍCIO
 version: "1.0"
 effective_from: 2026-01-01
 effective_until: 2026-09-30
@@ -16,9 +16,9 @@ supersedes: null
 fictional: true
 ---
 
-## 7.2 Resgate
+## 5.2 Solicitações
 
-O prazo é 60 dias.
+O prazo é 10 dias.
 """
 
 
@@ -35,12 +35,12 @@ def test_valid_document_has_deterministic_version(tmp_path: Path) -> None:
     assert version == validate_corpus(tmp_path)
     assert len(version) == 64
 
-    document.write_text(DOCUMENT.replace("60 dias", "61 dias"), encoding="utf-8")
+    document.write_text(DOCUMENT.replace("10 dias", "11 dias"), encoding="utf-8")
     assert validate_corpus(tmp_path) != version
 
 
 def test_item_title_can_have_one_character(tmp_path: Path) -> None:
-    write_document(tmp_path, content=DOCUMENT.replace("## 7.2 Resgate", "## 7.2 A"))
+    write_document(tmp_path, content=DOCUMENT.replace("## 5.2 Solicitações", "## 5.2 A"))
 
     assert len(validate_corpus(tmp_path)) == 64
 
@@ -55,9 +55,9 @@ def test_item_title_can_have_one_character(tmp_path: Path) -> None:
         (DOCUMENT.replace("2026-09-30", "2025-09-30"), "fim de vigência"),
         (DOCUMENT.replace("FICTÍCIO", "INTERNO"), "FICTÍCIO"),
         (DOCUMENT.replace("fictional: true", "fictional: false"), "FICTÍCIO"),
-        (DOCUMENT.replace("## 7.2 Resgate", "## Resgate"), "item numerado"),
-        (DOCUMENT.replace("## 7.2 Resgate", "## 7.2 "), "item numerado"),
-        (DOCUMENT.replace("## 7.2 Resgate", "## 7.2"), "item numerado"),
+        (DOCUMENT.replace("## 5.2 Solicitações", "## Solicitações"), "item numerado"),
+        (DOCUMENT.replace("## 5.2 Solicitações", "## 5.2 "), "item numerado"),
+        (DOCUMENT.replace("## 5.2 Solicitações", "## 5.2"), "item numerado"),
         (DOCUMENT.replace("supersedes: null", "supersedes: []"), "supersedes"),
         (DOCUMENT.replace("2026-01-01", "2026-02-30"), "frontmatter YAML inválido"),
         (DOCUMENT.removeprefix("---\n"), "frontmatter"),
@@ -117,7 +117,7 @@ def test_official_corpus_is_valid() -> None:
     assert len(validate_corpus(OFFICIAL_CORPUS)) == 64
 
 
-@pytest.mark.parametrize("scenario", ["adversarial", "conflict", "no_fees"])
+@pytest.mark.parametrize("scenario", ["adversarial", "conflict", "conflict_with_priority", "no_fees"])
 def test_scenario_corpora_are_valid_and_differ_from_official(scenario: str) -> None:
     version = validate_corpus(SCENARIOS / scenario)
 

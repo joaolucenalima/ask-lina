@@ -1,8 +1,7 @@
 """Tools the model can call. All read-only.
 
-The reference date and the client come from the request and are injected here by the code:
-the model cannot choose them, so neither a question nor a retrieved text can move the date to
-an older version or open another client's file.
+The reference date comes from the request and is injected here by the code: the model cannot
+choose it, so neither a question nor a retrieved text can move the date to an older version.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 from app.retrieval.hybrid import RetrievedPassage
@@ -23,14 +21,6 @@ from app.retrieval.index import CorpusIndex
 
 MAX_SEARCH_RESULTS = 8
 ITEM_NUMBER = re.compile(r"^\d+\.\d+$")
-CLIENT_ID = re.compile(r"^client-\d{3}$")
-
-# Mirrors item 3.1 of the KYC policy; the tool also returns that item so the model can cite it.
-REQUIRED_KYC_DOCUMENTS = {
-    "registration_form": "ficha cadastral",
-    "proof_of_address": "comprovante de endereço simulado",
-    "source_of_funds_declaration": "declaração de origem dos recursos simulados",
-}
 
 # Stable order and content: tools render first in the prompt and are part of the cached prefix.
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
@@ -75,7 +65,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "doc_id": {"type": "string", "description": "regulamento, taxas, kyc ou faq."},
-                "item": {"type": "string", "description": "Número do item, ex.: 7.2"},
+                "item": {"type": "string", "description": "Número do item, ex.: 5.2"},
             },
             "required": ["doc_id", "item"],
             "additionalProperties": False,
@@ -107,18 +97,6 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
-    {
-        "name": "check_kyc_checklist",
-        "description": (
-            "Compara os documentos enviados pelo cliente identificado na sessão com a lista "
-            "do item 3.1 da política KYC vigente e devolve presentes, faltantes e "
-            "divergentes, junto com os itens da política para citação."
-        ),
-        "strict": True,
-        "input_schema": {
-            "type": "object", "properties": {}, "required": [], "additionalProperties": False,
-        },
-    },
 ]
 
 
@@ -135,7 +113,7 @@ class ToolOutcome:
 
 def neutralize_tags(text: str) -> str:
     """Stop retrieved text from closing or opening our own delimiter tags."""
-    return re.sub(r"</?\s*(retrieved_document|user_question|reference_date|session)",
+    return re.sub(r"</?\s*(retrieved_document|user_question|reference_date)",
                   lambda match: match.group(0).replace("<", "‹"), text, flags=re.IGNORECASE)
 
 
@@ -212,19 +190,11 @@ def safe_eval(expression: str) -> float | int:
 
 
 class ToolExecutor:
-    """Runs tool calls for one question, bound to its reference date and client."""
+    """Runs tool calls for one question, bound to its reference date."""
 
-    def __init__(
-        self,
-        index: CorpusIndex,
-        reference_date: date,
-        client_id: str | None,
-        clients_dir: Path,
-    ) -> None:
+    def __init__(self, index: CorpusIndex, reference_date: date) -> None:
         self.index = index
         self.reference_date = reference_date
-        self.client_id = client_id
-        self.clients_dir = clients_dir
         self._doc_ids = {document.doc_id for document in index.documents}
 
     def execute(self, name: str, tool_input: dict[str, Any]) -> ToolOutcome:
@@ -233,7 +203,6 @@ class ToolExecutor:
             "get_item": self._get_item,
             "list_effective_documents": self._list_effective_documents,
             "calculate": self._calculate,
-            "check_kyc_checklist": self._check_kyc_checklist,
         }
         handler = handlers.get(name)
         if handler is None:
@@ -279,7 +248,7 @@ class ToolExecutor:
         item = self._require_str(tool_input, "item")
         self._check_doc_id(doc_id)
         if not ITEM_NUMBER.match(item):
-            raise ToolInputError("'item' deve ter o formato N.N, ex.: 7.2")
+            raise ToolInputError("'item' deve ter o formato N.N, ex.: 5.2")
         passage = self.index.get_item(doc_id, item, self.reference_date)
         if passage is None:
             return ToolOutcome(
@@ -299,36 +268,3 @@ class ToolExecutor:
         expression = self._require_str(tool_input, "expression")
         result = safe_eval(expression)
         return ToolOutcome(json.dumps({"expression": expression, "result": result}))
-
-    def _check_kyc_checklist(self, _: dict[str, Any]) -> ToolOutcome:
-        if self.client_id is None:
-            raise ToolInputError(
-                "não há cliente identificado na sessão; não é possível consultar o cadastro"
-            )
-        if not CLIENT_ID.match(self.client_id):
-            raise ToolInputError("identificador de cliente inválido")
-        path = self.clients_dir / f"{self.client_id}.json"
-        if not path.is_file():
-            raise ToolInputError(f"cadastro do cliente {self.client_id} não encontrado")
-        record = json.loads(path.read_text(encoding="utf-8"))
-        submitted = set(record.get("submitted_documents", []))
-        mismatched = set(record.get("mismatched_documents", []))
-
-        policy = [
-            passage
-            for number in ("3.1", "3.2")
-            if (passage := self.index.get_item("kyc", number, self.reference_date)) is not None
-        ]
-        summary = {
-            "client_id": self.client_id,
-            "present": [label for code, label in REQUIRED_KYC_DOCUMENTS.items()
-                        if code in submitted],
-            "missing": [label for code, label in REQUIRED_KYC_DOCUMENTS.items()
-                        if code not in submitted],
-            "mismatched": [REQUIRED_KYC_DOCUMENTS.get(code, code) for code in sorted(mismatched)],
-            "note": "Receber arquivos não equivale a validar identidade (ver item 3.2).",
-        }
-        content = json.dumps(summary, ensure_ascii=False)
-        if policy:
-            content += "\n\n" + "\n\n".join(format_passage(passage) for passage in policy)
-        return ToolOutcome(content, passages=policy)

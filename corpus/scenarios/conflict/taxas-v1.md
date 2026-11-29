@@ -1,6 +1,6 @@
 ---
 doc_id: taxas
-title: Tabela de taxas da Estrutura Horizonte — FICTÍCIO
+title: Tabela de taxas de serviços administrativos — FICTÍCIO
 version: "1.0"
 effective_from: 2026-01-01
 effective_until: 2026-12-31
@@ -8,36 +8,42 @@ supersedes: null
 fictional: true
 ---
 
-# Tabela de taxas da Estrutura Horizonte — FICTÍCIO
+# Tabela de taxas de serviços administrativos — FICTÍCIO
 
-## 2.1 Taxa fixa por operação de aquisição
+## 1.1 Emissão avulsa de extrato histórico
 
-Há uma taxa fixa fictícia de US$ 10 por operação de aquisição, descontada do saldo em dólares depois da conversão. Esta tabela não define câmbio, spread ou tributos reais.
+A emissão avulsa de extrato histórico custa R$ 18 por solicitação registrada, mesmo quando reúne mais de um mês no mesmo arquivo. Aplica-se a tabela vigente na data de registro definida no item 2.2 do regulamento. Em dia útil, pedidos enviados até as 16h, no horário de Brasília, são registrados no mesmo dia. Após o corte, o registro passa para o próximo dia útil.
 
-## 2.2 Exemplo de aquisição
+Esta tabela cobre os serviços administrativos da gestora. Dúvidas sobre tributos, câmbio ou custos de terceiros devem ser encaminhadas ao Atendimento para apuração.
 
-Se o saldo convertido é US$ 1.980, restam US$ 1.970 após a taxa fixa de uma operação de aquisição. Com preço fictício de US$ 10 por cota, isso corresponde a 197 cotas.
+## 1.2 Exemplo de cobrança por emissão avulsa
 
-## 2.3 Taxa por pedido de resgate
+Um cliente pede um único arquivo com os extratos de março e abril. A emissão custa R$ 18. Se ele solicitar a emissão em dois pedidos distintos e ambos forem executados, a cobrança total será de R$ 36.
 
-Há uma taxa fixa fictícia de US$ 5 por pedido de resgate, total ou parcial, descontada do valor resgatado.
+## 2.1 Atendimento assistido a pedido do cliente
 
-## 2.4 Taxa de administração
+Se o cliente solicitar que o Atendimento preencha e protocole um pedido documental em seu nome, cobra-se R$ 12 pelo serviço assistido, além da tarifa de emissão quando aplicável. Antes de obter a confirmação do cliente, o Atendimento informa o valor total e registra a confirmação no protocolo. Orientações sobre como usar o canal digital, suporte padrão e registro de reclamações são gratuitos.
 
-Há uma taxa de administração fictícia de 1,2% ao ano sobre o saldo em dólares, cobrada mensalmente à razão de 1/12 da taxa anual sobre o saldo do último dia útil do mês.
+## 2.2 Comprovação da autorização da tarifa
 
-## 2.5 Exemplo de taxa de administração
+O protocolo deve indicar o serviço assistido, o valor informado e a confirmação do cliente. Se houver lançamento sem essa confirmação, Operações revisa o protocolo e estorna a tarifa assistida quando a autorização não puder ser comprovada. A revisão preserva a tarifa da emissão avulsa quando ela foi autorizada e o extrato foi entregue.
 
-Com saldo de US$ 1.200 no último dia útil do mês, a cobrança mensal é de US$ 1,20 (US$ 1.200 × 1,2% ÷ 12).
+## 3.1 Serviços gratuitos
 
-## 2.6 Cancelamento sem cobrança
+O extrato mensal padrão disponibilizado no canal digital é gratuito, conforme o item 3.2 do regulamento. A gestora também reemite sem cobrança um documento com erro confirmado de sua responsabilidade. O atendimento assistido é gratuito quando substitui o canal digital devido a indisponibilidade confirmada por Operações ou quando o Atendimento registra uma necessidade de acessibilidade. Nesses casos, a emissão avulsa segue o item 1.1.
 
-Pedido de aquisição cancelado dentro do prazo do item 5.5 do regulamento não gera cobrança da taxa fixa do item 2.1. Pedido de resgate cancelado dentro do prazo do item 7.4 do regulamento não gera cobrança da taxa do item 2.3.
+## 3.2 Exemplo de reemissão sem cobrança
 
-## 2.7 Frações de cota
+Um extrato histórico foi entregue sem uma das páginas. Se Operações confirmar a falha na emissão, a gestora corrige e reenvia o documento pelo protocolo original. A emissão original permanece cobrada uma única vez e a correção é gratuita.
 
-Não são emitidas frações de cota. Depois do desconto da taxa fixa, o valor que não completa uma cota inteira permanece como saldo em dólares do cliente.
+## 4.1 Cancelamento de solicitação administrativa
 
-## 2.8 Exemplo com sobra de saldo
+O cliente pode cancelar a emissão pendente até as 16h da data de registro, no horário de Brasília, sem multa ou tarifa de emissão, conforme o item 2.4 do regulamento. A tarifa de atendimento assistido permanece quando foi autorizada e esse serviço já foi executado, observadas as isenções do item 3.1. Se o corte já passou ou a emissão foi concluída, Operações revisa o caso. O encaminhamento para revisão, por si só, não gera estorno.
 
-Se o saldo convertido é US$ 1.000 e o preço fictício da cota é US$ 12, restam US$ 990 após a taxa fixa. Isso corresponde a 82 cotas (US$ 984), e US$ 6 permanecem como saldo em dólares.
+## 5.1 Conferência de protocolo e estorno
+
+Cada tarifa autorizada pode ser cobrada uma vez por protocolo após a execução do serviço correspondente. Um reenvio com o mesmo protocolo mantém o registro original. Quando o cliente contesta um lançamento, Operações confere o protocolo e estorna o valor indevido se confirmar duplicidade, erro na cobrança ou lançamento por serviço que deixou de ser executado.
+
+## 5.2 Exemplo de lançamento duplicado
+
+O cliente reenviou um pedido de emissão pelo protocolo original após perder a conexão. Se aparecem dois lançamentos de R$ 18 pelo mesmo serviço, Operações estorna R$ 18 depois de confirmar a duplicidade. O primeiro lançamento continua válido se o extrato foi entregue.
