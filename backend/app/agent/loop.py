@@ -13,6 +13,7 @@ from time import perf_counter
 from typing import Any
 
 import anthropic
+import logfire
 from pydantic import ValidationError
 
 from app.agent.escalation import EscalationStore
@@ -28,6 +29,7 @@ from app.agent.schemas import (
 )
 from app.agent.tools import TOOL_DEFINITIONS, ToolExecutor, neutralize_tags
 from app.config import Settings, get_settings
+from app.observability import get_telemetry, metadata_span
 from app.retrieval.hybrid import RetrievedPassage
 from app.retrieval.index import CorpusIndex
 
@@ -83,8 +85,12 @@ class LinaAgent:
         client: Any | None = None,
         settings: Settings | None = None,
         escalations: EscalationStore | None = None,
+        telemetry: logfire.Logfire | None = None,
     ) -> None:
         self.settings = settings or get_settings()
+        self.telemetry = telemetry or get_telemetry(
+            self.settings.logfire_enabled, self.settings.logfire_token
+        )
         self.index = index
         self.client = client or create_client(self.settings)
         self.escalations = escalations or EscalationStore(
@@ -113,13 +119,52 @@ class LinaAgent:
         }
 
     def _call(self, messages: list[dict[str, Any]]) -> Any:
-        with self.client.messages.stream(**self.request_params(messages)) as stream:
-            return stream.get_final_message()
+        with metadata_span(
+            self.telemetry, "lina.model", model=self.settings.agent_model,
+            effort=self.settings.agent_effort,
+        ) as span:
+            try:
+                with self.client.messages.stream(**self.request_params(messages)) as stream:
+                    message = stream.get_final_message()
+            except anthropic.APIStatusError as error:
+                span.set_attribute("http.response.status_code", error.status_code)
+                raise
+
+            span.set_attribute("stop_reason", str(message.stop_reason))
+            for name in (
+                "input_tokens", "output_tokens", "cache_read_input_tokens",
+                "cache_creation_input_tokens",
+            ):
+                span.set_attribute(name, getattr(message.usage, name, 0) or 0)
+            return message
 
     # --- loop ---------------------------------------------------------------------------
 
     def answer(
         self, question: str, reference_date: date, client_id: str | None = None
+    ) -> AgentResult:
+        with metadata_span(
+            self.telemetry, "lina.answer", model=self.settings.agent_model,
+            effort=self.settings.agent_effort, prompt_version=PROMPT_VERSION,
+            corpus_version=self.index.corpus_version,
+        ) as span:
+            result = self._answer(question, reference_date, client_id)
+            span.set_attributes({
+                "trace_id": result.trace.trace_id,
+                "action": result.answer.action,
+                "iterations": result.trace.iterations,
+                "latency_ms": result.trace.latency_ms,
+                "error_count": len(result.trace.errors),
+                "tool_call_count": len(result.trace.tool_calls),
+                "retrieved_chunk_ids": result.trace.retrieved_chunk_ids,
+                "escalation_category": result.answer.escalation_category,
+                "ticket_id": result.answer.ticket_id,
+                **result.trace.usage.model_dump(),
+            })
+            return result
+
+    def _answer(
+        self, question: str, reference_date: date, client_id: str | None
     ) -> AgentResult:
         started = perf_counter()
         trace = AgentTrace(
@@ -200,7 +245,15 @@ class LinaAgent:
             )
 
         trace.model_answer = model_answer
-        answer = self._finalize(model_answer, retrieved, trace)
+        with metadata_span(self.telemetry, "lina.guard") as span:
+            answer = self._finalize(model_answer, retrieved, trace)
+            span.set_attributes({
+                "valid_citations": trace.guard.valid_citations,
+                "dropped_citation_count": len(trace.guard.dropped_citations),
+                "blocking_problem_count": len(trace.guard.blocking_problems),
+                "converted_to_abstention": trace.guard.converted_to_abstention,
+                "action": answer.action,
+            })
         trace.latency_ms = int((perf_counter() - started) * 1000)
         return AgentResult(answer=answer, trace=trace)
 
@@ -217,7 +270,17 @@ class LinaAgent:
             if block.type != "tool_use":
                 continue
             tool_input = block.input if isinstance(block.input, dict) else {}
-            outcome = executor.execute(block.name, tool_input)
+            with metadata_span(
+                self.telemetry, "lina.tool",
+                tool_name=block.name if block.name in {
+                    tool["name"] for tool in TOOL_DEFINITIONS
+                } else "unknown",
+            ) as span:
+                outcome = executor.execute(block.name, tool_input)
+                span.set_attributes({
+                    "is_error": outcome.is_error,
+                    "result_chunk_ids": [passage.chunk_id for passage in outcome.passages],
+                })
             for passage in outcome.passages:
                 # An effective copy wins over a history copy of the same chunk.
                 if passage.chunk_id not in retrieved or passage.is_effective:

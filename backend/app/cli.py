@@ -106,8 +106,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     corpus_dir = settings.scenarios_dir / args.scenario if args.scenario else settings.corpus_dir
-    agent = LinaAgent(build_index(corpus_dir))
-    result = agent.answer(args.question, args.date, args.client)
+    agent = LinaAgent(build_index(corpus_dir), settings=settings)
+    try:
+        result = agent.answer(args.question, args.date, args.client)
+    finally:
+        agent.telemetry.force_flush()
     if args.json:
         print(result.model_dump_json(indent=2))
     else:

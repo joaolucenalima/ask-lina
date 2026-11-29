@@ -13,7 +13,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="LINA_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="LINA_",
+        env_file=(REPO_ROOT / "backend" / ".env", ".env"),
+        extra="ignore",
+    )
 
     corpus_dir: Path = REPO_ROOT / "corpus" / "official"
     scenarios_dir: Path = REPO_ROOT / "corpus" / "scenarios"
@@ -28,6 +32,9 @@ class Settings(BaseSettings):
 
     # Read from ANTHROPIC_API_KEY (environment or backend/.env) and passed to the client.
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+
+    logfire_enabled: bool = False
+    logfire_token: SecretStr | None = Field(default=None, validation_alias="LOGFIRE_TOKEN")
 
     agent_model: str = "claude-haiku-5-5"
     agent_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
