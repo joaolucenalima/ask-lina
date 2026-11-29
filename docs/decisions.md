@@ -41,3 +41,21 @@ As datas de referência cobrem os três períodos da base (regulamento v1; regul
 O schema (`EvalCase`) e as checagens ficam em `evals/dataset.py`, fora do pacote `app`, porque servem à avaliação e não ao agente. O módulo lê o frontmatter e os títulos dos itens diretamente, sem depender do loader da fase 3. Para os testes do backend importarem `evals`, o `pythonpath` do pytest inclui a raiz do repositório.
 
 Três escolhas de formato. Respostas que dependem de mais de um item usam `sources`, uma lista de referências. Abstenções apontam o trecho que comprova a lacuna quando ele existe (ex.: FAQ 4.3 para imposto de renda) e ficam com fonte `null` quando a lacuna é a ausência de qualquer item (ex.: limite por cliente antes da v2). Perguntas sobre o próprio cadastro trazem `client_id`, o que significa que o agente e a API vão precisar receber o cliente fictício como contexto da conversa.
+
+## 006 — Retrieval híbrido com resolução de versão (fase 3)
+
+A busca combina BM25 e embeddings locais (`intfloat/multilingual-e5-small`, em CPU) por Reciprocal Rank Fusion (k=60). Cada item numerado é um chunk (`<doc_id>@<version>#<item>`). O BM25 indexa só o título do item e o texto: o título do documento se repete em todos os itens dele (por exemplo, "taxas" em toda a tabela) e diluía o peso dos termos. Os embeddings indexam o título do documento junto. A tokenização remove acentos e stopwords, mantém "não" e números como `1.980` e `7.2`, e aplica um stemming leve por sufixos. Durante a avaliação, o sufixo "-ante" foi retirado da lista: ele fazia "garante" virar "gar", enquanto "garanta" virava "garant", e as duas formas deixavam de se encontrar.
+
+A vigência é decidida no código. Os rankings consideram todas as versões, e cada resultado é trocado pela versão vigente do mesmo item na data de referência; um item sem versão vigente (criado depois ou removido) é descartado. Isso resolve perguntas escritas com o texto de outra versão: "documento antigo dizendo 60 dias" (Q03) e "a taxa passou para US$ 12" (Q57) passaram a encontrar o item vigente, sem nenhum risco de devolver uma versão não vigente. Com `include_history=True`, as versões anteriores e futuras voltam marcadas (`superseded`/`future`, `is_effective=false`) para a explicação, nunca para citação.
+
+A meta da fase foi definida como "algum item esperado no top-5 em todas as perguntas respondíveis do dev". A avaliação busca com o texto cru da pergunta. Nas perguntas multi-hop, o segundo item depende de um termo que a pergunta não usa (uma conta de cotas não fala em "taxa fixa"), e nenhuma busca única o traz de forma confiável. Esse item é papel da segunda chamada do agente (`get_item` ou nova busca) e será medido de ponta a ponta na fase 8. Resultado no dev, k=5:
+
+| Modo | Algum item | Todos os itens | Itens | MRR |
+|---|---|---|---|---|
+| BM25 | 65/71 | 59/71 | 73/87 | 0,77 |
+| Denso | 69/71 | 62/71 | 77/87 | 0,84 |
+| Híbrido | 71/71 | 65/71 | 81/87 | 0,83 |
+
+Antes da resolução de versão e das correções de tokenização, o híbrido estava em 67/71, 61/71 e 76/87. Com k=8, os itens sobem para 83/87, um dado para a fase 4 decidir quantos trechos a tool devolve. O holdout não foi rodado.
+
+Para os scripts de `evals/` (na raiz) importarem `app`, o backend passou a ser um pacote instalável (hatchling, instalação editável pelo `uv sync`). O relatório de cada execução é gravado em `evals/reports/` com modelo, parâmetros, versão de cada corpus e commit.

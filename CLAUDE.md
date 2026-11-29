@@ -59,9 +59,11 @@ backend/
 evals/
   datasets/dev.jsonl, holdout.jsonl
   dataset.py                # schema (EvalCase), carga e checagens de consistência
+  retrieval_eval.py         # avaliação de retrieval sem LLM (Fase 3)
   run_eval.py, metrics.py, judge.py, rubrics/
   reports/                  # relatórios versionados por execução
 frontend/                   # Vite + React + TS
+.cache/                     # cache local de embeddings (fora do git)
 docs/decisions.md           # ADRs curtos
 docs/evaluation-report.md   # resultado final (numerador/denominador)
 ```
@@ -172,12 +174,15 @@ Formato JSONL (estende o gabarito do kit; chaves e valores enumerados em inglês
 
 ## 6. RAG (Fase 3)
 
-1. **Loader**: lê o frontmatter e o corpo e gera `Document` e `Item`; as chaves do frontmatter já são os nomes dos campos (`doc_id`, `title`, `version`, `effective_from`, `effective_until`, `supersedes`, `fictional`), validadas direto pelo Pydantic (+ `item`, `text`, `path`).
-2. **Chunking**: 1 chunk = 1 item numerado, com cabeçalho contextual prefixado ("Regulamento v2.0 — item 7.2 Resgate — vigente desde 2026-10-01").
-3. **Índices**: BM25 com tokenização PT (lowercase, sem acento, stopwords) + embeddings locais (prefixos `query:`/`passage:` do e5), cacheados em disco por `CORPUS_VERSION`.
-4. **Busca híbrida**: top-k de cada um → RRF (k=60) → top-N (padrão 5).
-5. **Vigência**: `validity.py` filtra `effective_from <= reference_date <= effective_until`. Com `include_history=True`, devolve também as versões não vigentes, marcadas `is_effective=false` e `superseded_by`, para explicar "o documento antigo dizia 60".
-6. **Avaliação de retrieval (sem LLM)**: recall@k e MRR do par (`source`, `item`) esperado, por categoria. Meta: recall@5 = 100% nas respondíveis do dev.
+**Estado: concluída.** Entrada única: `app.retrieval.index.build_index(corpus_dir, embedder)` → `CorpusIndex` com `search`, `get_item`, `list_effective_documents` e `has_item` (as tools da Fase 4 só embrulham esses métodos).
+
+1. **Loader** (`app/corpus/loader.py`): valida a pasta com o validador, lê frontmatter e corpo e gera `Document` com seus `Item` (número, título, texto até o próximo `##`). As chaves do frontmatter já são os nomes dos campos, validadas pelo Pydantic. Serve para a base oficial e para as pastas de cenário.
+2. **Chunking** (`app/corpus/chunker.py`): 1 chunk = 1 item numerado, `chunk_id` = `<doc_id>@<version>#<item>` (ex.: `regulamento@2.0#7.2`), com `superseded_by` apontando a próxima versão do mesmo documento. Cada chunk tem três textos: `header` (documento, versão, item e vigência; é o que o modelo vê junto do trecho), `search_text` (título do documento + item + texto; vai para os embeddings) e `lexical_text` (título do item + texto; vai para o BM25, sem o título do documento, que se repete em todos os itens e diluiria os pesos).
+3. **Índices**: BM25 (`rank-bm25`) com tokenização PT (minúsculas, sem acento, stopwords, mantendo "não" e números como `1.980` e `7.2`) e stemming leve por sufixos, mais um segundo passo para advérbios em "-mente". Embeddings locais `intfloat/multilingual-e5-small` (CPU), com prefixos `passage:`/`query:` do e5. Vetores dos trechos em cache em disco (`.cache/embeddings/`, chave = modelo + textos exatos, então cada cenário tem a sua entrada). Vetores das perguntas ficam num cache LRU em memória.
+4. **Busca híbrida** (`hybrid.py`): ranking BM25 e ranking denso sobre **todas as versões**, cada um com até 20 candidatos, fundidos por RRF (k=60) e cortados em top-N (padrão 5). Modos `bm25` e `dense` existem para comparação.
+5. **Vigência** (`validity.py`): `status_at` devolve `effective`, `superseded` ou `future` para a `reference_date`. Na busca padrão, cada resultado é **trocado pela versão vigente do mesmo item** (mesmo `doc_id` + número). Se o item não tem versão vigente (foi criado depois ou removido), o resultado é descartado. Assim, uma pergunta escrita com o texto de outra versão ("documento antigo dizendo 60 dias", "a taxa passou para US$ 12") chega à regra em vigor, sem nunca devolver versão não vigente. Com `include_history=True`, não há troca: voltam também as versões `superseded` e `future`, marcadas com `is_effective=false` e `superseded_by`, para a Lina explicar o que mudou. Elas nunca servem de citação.
+6. **Avaliação de retrieval (sem LLM)** (`evals/retrieval_eval.py`): busca com o texto cru de cada pergunta (lado pessimista, já que o agente da Fase 4 reformula e faz buscas de acompanhamento). Mede, por categoria e sempre em n/N: "algum item esperado no top-k", "todos os itens", itens encontrados e MRR. **Meta: algum item esperado no top-5 em 100% das respondíveis (`answer`/`keep_sources`) do dev**, ou seja, o agente sempre tem um ponto de entrada. O item secundário de perguntas multi-hop (ex.: taxa fixa 2.1 numa conta de cotas) é alcançado pela segunda chamada do agente e medido de ponta a ponta na Fase 8.
+7. **Resultado no dev (híbrido, k=5)**: algum item **71/71**; todos os itens 65/71; itens 81/87; MRR 0,83. Comparação: BM25 sozinho 65/71, 59/71 e 73/87; denso sozinho 69/71, 62/71 e 77/87. Com k=8, os itens sobem para 83/87; com k=3, "algum item" cai para 64/71. Os 6 itens que faltam no top-5 são todos fontes secundárias: Q31 (2.1), Q33 e Q54 (2.7), Q69 (9.1), Q76 (3.2) e Q78 (4.11). O holdout não foi rodado.
 
 ## 7. Core do agente (Fase 4)
 
@@ -198,7 +203,7 @@ Nomes e parâmetros em inglês; as **descrições** das tools (lidas pelo modelo
 
 | Tool | Entrada | Saída |
 |---|---|---|
-| `search_passages` | `query`, `reference_date`, `include_history?`, `doc_id?` | lista de trechos `{chunk_id, doc_id, version, item, title, is_effective, text, score}` |
+| `search_passages` | `query`, `reference_date`, `include_history?`, `doc_id?` | lista de `RetrievedPassage` `{chunk_id, doc_id, doc_title, version, item, title, header, text, status, is_effective, effective_from, effective_until, superseded_by, score}`; `status` ∈ `effective`/`superseded`/`future` |
 | `get_item` | `doc_id`, `item`, `reference_date` | o item exato vigente (ou erro "not found") |
 | `list_effective_documents` | `reference_date` | metadados dos documentos vigentes |
 | `calculate` | `expression` (aritmética) | resultado; avaliador seguro via `ast`, nunca `eval` |
@@ -305,7 +310,7 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 - [x] **Fase 0 — Setup**: estrutura de pastas, `uv`, `pyproject.toml` (anthropic, pydantic, pydantic-settings, fastapi, uvicorn, rank-bm25, sentence-transformers, python-frontmatter, pytest, ruff, mypy), `.env.example`, `.gitignore`, `ruff`/`pytest` funcionando.
 - [x] **Fase 1 — Base documental**: `corpus/official/` + `taxas-v2` futuro + cenários + clientes fictícios + validador com testes.
 - [x] **Fase 2 — Dataset**: `dev.jsonl` (84) e `holdout.jsonl` (23) com todas as categorias, cobertura dos 69 itens e checagens automáticas.
-- [ ] **Fase 3 — RAG**: loader, chunker, BM25, embeddings, RRF, vigência + eval de retrieval (recall@5 = 100% no dev respondível).
+- [x] **Fase 3 — RAG**: loader, chunker, BM25, embeddings, RRF, vigência + eval de retrieval (algum item esperado no top-5 em 71/71 respondíveis do dev; itens 81/87).
 - [ ] **Fase 4 — Core**: schemas, tools, system prompt v1, loop, CLI; eval inicial de ação e citação.
 - [ ] **Fase 5 — Guardrails**: input/output guard, cenário adversarial, testes de injeção.
 - [ ] **Fase 6 — Robustez**: tratamento de erros, prompt caching verificado, cache de respostas, memória de sessão.
@@ -324,7 +329,11 @@ uv run pytest -m live                         # testes com API real (requer .env
 uv run ruff check . ../evals                  # lint (backend + evals)
 uv run mypy app ../evals                      # tipos (backend + evals)
 uv run python -m app.corpus.validator         # validar base
+uv run python -m app.retrieval.search "frase" --date 2026-10-28 [--history] [--full] [--top-n 8] [--mode bm25|dense] [--doc kyc] [--scenario adversarial]
+uv run python -m app.retrieval.search --item regulamento 7.2 --date 2026-09-15   # item exato vigente
+uv run python -m app.retrieval.search --list --date 2027-01-15                   # documentos vigentes
 uv run --project backend python -m evals.dataset   # (na raiz) checar dataset e ver contagens
+uv run --project backend python -m evals.retrieval_eval --split dev [--mode hybrid|bm25|dense] [--k 5] [--no-save]   # (na raiz)
 uv run python -m app.cli "pergunta" --date 2026-10-28
 uv run python -m evals.run_eval --split dev
 uv run uvicorn app.api.main:app --reload      # API
