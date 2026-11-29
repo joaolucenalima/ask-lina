@@ -31,7 +31,7 @@ from app.config import Settings, get_settings
 from app.retrieval.hybrid import RetrievedPassage
 from app.retrieval.index import CorpusIndex
 
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 PROMPT_PATH = Path(__file__).parent / "prompts" / f"system_{PROMPT_VERSION}.md"
 
 FALLBACK_ANSWER = (

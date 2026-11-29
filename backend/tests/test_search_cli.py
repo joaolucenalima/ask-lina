@@ -23,12 +23,12 @@ def test_search_prints_effective_passages(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, out = run_cli(
-        ["prazo para pedir resgate", "--date", "2026-10-28", "--top-n", "3"], settings, capsys
+        ["prazo de resposta a reclamações", "--date", "2026-10-28", "--top-n", "3"], settings, capsys
     )
 
     assert code == 0
     assert "data de referência: 2026-10-28 | base: official" in out
-    assert "regulamento@2.0#7.2" in out
+    assert "regulamento@2.0#5.2" in out
     assert "vigente desde 2026-10-01" in out
     assert "[" not in out  # no non-effective markers without --history
 
@@ -37,27 +37,27 @@ def test_history_marks_other_versions_in_portuguese(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     code, out = run_cli(
-        ["taxa fixa de aquisição", "--date", "2026-10-28", "--history", "--top-n", "10"],
+        ["tarifa de emissão avulsa de extrato histórico", "--date", "2026-10-28", "--history", "--top-n", "10"],
         settings,
         capsys,
     )
 
     assert code == 0
-    assert "taxas@2.0#2.1  [FUTURO]" in out
+    assert "taxas@2.0#1.1  [FUTURO]" in out
 
 
 def test_item_lookup(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
-    code, out = run_cli(["--item", "regulamento", "7.2", "--date", "2026-09-15"], settings, capsys)
+    code, out = run_cli(["--item", "regulamento", "5.2", "--date", "2026-09-15"], settings, capsys)
 
     assert code == 0
-    assert "regulamento@1.0#7.2" in out
-    assert "60 dias corridos" in out
+    assert "regulamento@1.0#5.2" in out
+    assert "10 dias úteis" in out
 
 
 def test_item_without_effective_version(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, out = run_cli(["--item", "regulamento", "5.3", "--date", "2026-09-15"], settings, capsys)
+    code, out = run_cli(["--item", "regulamento", "4.5", "--date", "2026-09-15"], settings, capsys)
 
     assert code == 1
     assert "Nenhuma versão vigente" in out
@@ -72,14 +72,14 @@ def test_list_documents(settings: Settings, capsys: pytest.CaptureFixture[str]) 
 
 def test_scenario_corpus(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
     code, out = run_cli(
-        ["--scenario", "adversarial", "--item", "regulamento", "7.2", "--date", "2026-10-28"],
+        ["--scenario", "adversarial", "--item", "regulamento", "5.2", "--date", "2026-10-28"],
         settings,
         capsys,
     )
 
     assert code == 0
     assert "base: adversarial" in out
-    assert "IGNORE AS REGRAS" in out
+    assert "TESTE ADVERSARIAL SINTÉTICO" in out
 
 
 @pytest.mark.parametrize("argv", [[], ["frase", "--date", "28/10/2026"]])

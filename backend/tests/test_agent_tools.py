@@ -60,23 +60,23 @@ def test_answer_schema_matches_model() -> None:
 
 def test_search_uses_request_date(index: CorpusIndex) -> None:
     before = executor(index, BEFORE_V2).execute(
-        "search_passages", {"query": "prazo para solicitar resgate", "include_history": False,
+        "search_passages", {"query": "prazo de resposta a reclamações", "include_history": False,
                             "doc_id": "regulamento"},
     )
     after = executor(index).execute(
-        "search_passages", {"query": "prazo para solicitar resgate", "include_history": False,
+        "search_passages", {"query": "prazo de resposta a reclamações", "include_history": False,
                             "doc_id": "regulamento"},
     )
 
     assert not before.is_error and not after.is_error
     assert {p.version for p in before.passages} == {"1.0"}
     assert {p.version for p in after.passages} == {"2.0"}
-    assert '<retrieved_document chunk_id="regulamento@2.0#7.2"' in after.content
+    assert '<retrieved_document chunk_id="regulamento@2.0#5.2"' in after.content
 
 
 def test_search_with_history_marks_status(index: CorpusIndex) -> None:
     outcome = executor(index).execute(
-        "search_passages", {"query": "taxa fixa aquisição", "include_history": True,
+        "search_passages", {"query": "tarifa de emissão avulsa de extrato histórico", "include_history": True,
                             "doc_id": "taxas"},
     )
 
@@ -105,11 +105,11 @@ def test_invalid_inputs_become_error_results(
 
 
 def test_get_item(index: CorpusIndex) -> None:
-    ok = executor(index).execute("get_item", {"doc_id": "taxas", "item": "2.1"})
+    ok = executor(index).execute("get_item", {"doc_id": "taxas", "item": "1.1"})
     missing = executor(index, BEFORE_V2).execute("get_item", {"doc_id": "regulamento",
-                                                              "item": "5.3"})
+                                                              "item": "4.5"})
 
-    assert not ok.is_error and ok.passages[0].chunk_id == "taxas@1.0#2.1"
+    assert not ok.is_error and ok.passages[0].chunk_id == "taxas@1.0#1.1"
     assert missing.is_error and "Não há versão vigente" in missing.content
 
 
@@ -126,7 +126,7 @@ def test_list_effective_documents(index: CorpusIndex) -> None:
 @pytest.mark.parametrize(
     ("expression", "expected"),
     [
-        ("(1980 - 10) / 10", 197),
+        ("18 + 12", 30),
         ("floor((1000 - 10) / 12)", 82),
         ("(1000 - 10) - floor((1000 - 10) / 12) * 12", 6),
         ("3000 * 0.012 / 12", 3),
@@ -159,8 +159,8 @@ def test_retrieved_text_cannot_close_delimiters() -> None:
 
 def test_format_passage_marks_superseded(index: CorpusIndex) -> None:
     passage = next(
-        p for p in index.search("prazo resgate", TODAY, top_n=20, include_history=True)
-        if p.chunk_id == "regulamento@1.0#7.2"
+        p for p in index.search("prazo de resposta a reclamações", TODAY, top_n=20, include_history=True)
+        if p.chunk_id == "regulamento@1.0#5.2"
     )
 
     text = format_passage(passage)
@@ -177,20 +177,20 @@ def _answer(*citations: Citation, action: str = "answer") -> ModelAnswer:
 
 
 def test_citation_guard(index: CorpusIndex) -> None:
-    effective = index.get_item("regulamento", "7.2", TODAY)
+    effective = index.get_item("regulamento", "5.2", TODAY)
     superseded = next(
-        p for p in index.search("prazo resgate", TODAY, top_n=20, include_history=True)
-        if p.chunk_id == "regulamento@1.0#7.2"
+        p for p in index.search("prazo de resposta a reclamações", TODAY, top_n=20, include_history=True)
+        if p.chunk_id == "regulamento@1.0#5.2"
     )
     assert effective is not None
     retrieved = {effective.chunk_id: effective, superseded.chunk_id: superseded}
 
-    good = Citation(chunk_id="regulamento@2.0#7.2", doc_id="regulamento", version="2.0",
-                    item="7.2", excerpt="a partir de 30 dias  corridos após a aquisição.")
+    good = Citation(chunk_id="regulamento@2.0#5.2", doc_id="regulamento", version="2.0",
+                    item="5.2", excerpt="cinco dias  úteis contados da data de registro")
     paraphrase = good.model_copy(update={"excerpt": "depois de um mês"})
-    old = Citation(chunk_id="regulamento@1.0#7.2", doc_id="regulamento", version="1.0",
-                   item="7.2", excerpt="a partir de 60 dias corridos")
-    unknown = good.model_copy(update={"chunk_id": "taxas@1.0#2.1"})
+    old = Citation(chunk_id="regulamento@1.0#5.2", doc_id="regulamento", version="1.0",
+                   item="5.2", excerpt="10 dias úteis")
+    unknown = good.model_copy(update={"chunk_id": "taxas@1.0#1.1"})
     wrong_meta = good.model_copy(update={"version": "1.0"})
 
     check = check_citations(_answer(good, paraphrase, old, unknown, wrong_meta), retrieved)

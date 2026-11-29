@@ -1,9 +1,9 @@
 """Command line to try the retrieval by hand.
 
 Examples (from backend/):
-    uv run python -m app.retrieval.search "posso transferir minhas cotas?" --date 2026-10-28
-    uv run python -m app.retrieval.search "taxa de aquisição" --history --full
-    uv run python -m app.retrieval.search --item regulamento 7.2 --date 2026-09-15
+    uv run python -m app.retrieval.search "qual o prazo de resposta a reclamações?" --date 2026-10-28
+    uv run python -m app.retrieval.search "tarifa de extrato histórico" --history --full
+    uv run python -m app.retrieval.search --item regulamento 5.2 --date 2026-09-15
     uv run python -m app.retrieval.search --list --date 2027-01-15
 """
 
@@ -22,7 +22,7 @@ from app.retrieval.embeddings import Embedder
 from app.retrieval.hybrid import RetrievedPassage, SearchMode
 from app.retrieval.index import CorpusIndex, build_index
 
-SCENARIOS = ("adversarial", "conflict", "no_fees")
+SCENARIOS = ("adversarial", "conflict", "conflict_with_priority", "no_fees")
 PREVIEW_CHARS = 110
 STATUS_LABELS = {"effective": "VIGENTE", "superseded": "SUBSTITUÍDO", "future": "FUTURO"}
 

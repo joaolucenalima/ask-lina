@@ -65,7 +65,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "doc_id": {"type": "string", "description": "regulamento, taxas, kyc ou faq."},
-                "item": {"type": "string", "description": "Número do item, ex.: 7.2"},
+                "item": {"type": "string", "description": "Número do item, ex.: 5.2"},
             },
             "required": ["doc_id", "item"],
             "additionalProperties": False,
@@ -248,7 +248,7 @@ class ToolExecutor:
         item = self._require_str(tool_input, "item")
         self._check_doc_id(doc_id)
         if not ITEM_NUMBER.match(item):
-            raise ToolInputError("'item' deve ter o formato N.N, ex.: 7.2")
+            raise ToolInputError("'item' deve ter o formato N.N, ex.: 5.2")
         passage = self.index.get_item(doc_id, item, self.reference_date)
         if passage is None:
             return ToolOutcome(

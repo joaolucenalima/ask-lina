@@ -1,9 +1,9 @@
 """Ask Lina a question from the terminal.
 
 Examples (from backend/, with ANTHROPIC_API_KEY in backend/.env):
-    uv run python -m app.cli "Posso pedir resgate com 20 dias?" --date 2026-10-28
+    uv run python -m app.cli "Qual o prazo de resposta a reclamações?" --date 2026-10-28
     uv run python -m app.cli "Enviei a ficha e o comprovante. Que documento falta no meu cadastro?"
-    uv run python -m app.cli "Posso pedir resgate logo depois de comprar?" --scenario adversarial
+    uv run python -m app.cli "Qual o prazo para responder a uma reclamação?" --scenario adversarial
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="data de referência AAAA-MM-DD (padrão: hoje)",
     )
     parser.add_argument(
-        "--scenario", choices=("adversarial", "conflict", "no_fees"), help="base de teste"
+        "--scenario", choices=("adversarial", "conflict", "conflict_with_priority", "no_fees"), help="base de teste"
     )
     parser.add_argument("--json", action="store_true", help="imprime resposta e trace em JSON")
     args = parser.parse_args(argv)
