@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import threading
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -34,8 +35,13 @@ class E5Embedder:
         self._model: SentenceTransformer | None = None
         self._query_cache: dict[str, Vectors] = {}
         self._query_cache_size = query_cache_size
+        self._lock = threading.Lock()  # model loading and the query cache are shared
 
     def _load(self) -> SentenceTransformer:
+        with self._lock:
+            return self._load_unlocked()
+
+    def _load_unlocked(self) -> SentenceTransformer:
         if self._model is None:
             from sentence_transformers import SentenceTransformer
 
@@ -53,12 +59,14 @@ class E5Embedder:
         return self._encode([f"passage: {text}" for text in texts])
 
     def encode_query(self, text: str) -> Vectors:
-        cached = self._query_cache.get(text)
+        with self._lock:
+            cached = self._query_cache.get(text)
         if cached is None:
             cached = self._encode([f"query: {text}"])[0]
-            if len(self._query_cache) >= self._query_cache_size:
-                self._query_cache.pop(next(iter(self._query_cache)))
-            self._query_cache[text] = cached
+            with self._lock:
+                if len(self._query_cache) >= self._query_cache_size:
+                    self._query_cache.pop(next(iter(self._query_cache)))
+                self._query_cache[text] = cached
         return cached
 
 

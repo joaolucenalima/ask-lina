@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -15,12 +17,24 @@ class Settings(BaseSettings):
 
     corpus_dir: Path = REPO_ROOT / "corpus" / "official"
     scenarios_dir: Path = REPO_ROOT / "corpus" / "scenarios"
+    clients_dir: Path = REPO_ROOT / "fictional_data" / "clients"
     cache_dir: Path = REPO_ROOT / ".cache"
+    data_dir: Path = REPO_ROOT / ".data"  # SQLite (escalation tickets); outside git
 
     embedding_model: str = "intfloat/multilingual-e5-small"
     retrieval_top_n: int = 5
     retrieval_candidates: int = 20
     rrf_k: int = 60
+
+    # Read from ANTHROPIC_API_KEY (environment or backend/.env) and passed to the client.
+    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+
+    agent_model: str = "claude-haiku-5-5"
+    agent_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    agent_max_tokens: int = 16000
+    agent_max_iterations: int = 6
+    anthropic_timeout_seconds: float = 60.0
+    anthropic_max_retries: int = 3
 
 
 @lru_cache
