@@ -248,8 +248,8 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 
 ## 14. Roteiro de execução (marcar ao concluir)
 
-- [ ] **Fase 0 — Setup**: estrutura de pastas, `uv`, `pyproject.toml` (anthropic, pydantic, pydantic-settings, fastapi, uvicorn, rank-bm25, sentence-transformers, python-frontmatter, pytest, ruff, mypy), `.env.example`, `.gitignore`, `ruff`/`pytest` funcionando.
-- [ ] **Fase 1 — Base documental**: `corpus/official/` + `taxas-v2` futuro + cenários + clientes fictícios + validador com testes.
+- [x] **Fase 0 — Setup**: estrutura de pastas, `uv`, `pyproject.toml` (anthropic, pydantic, pydantic-settings, fastapi, uvicorn, rank-bm25, sentence-transformers, python-frontmatter, pytest, ruff, mypy), `.env.example`, `.gitignore`, `ruff`/`pytest` funcionando.
+- [x] **Fase 1 — Base documental**: `corpus/official/` + `taxas-v2` futuro + cenários + clientes fictícios + validador com testes.
 - [ ] **Fase 2 — Dataset**: `dev.jsonl` e `holdout.jsonl` com todas as categorias.
 - [ ] **Fase 3 — RAG**: loader, chunker, BM25, embeddings, RRF, vigência + eval de retrieval (recall@5 = 100% no dev respondível).
 - [ ] **Fase 4 — Core**: schemas, tools, system prompt v1, loop, CLI; eval inicial de ação e citação.
