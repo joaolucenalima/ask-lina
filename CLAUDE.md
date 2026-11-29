@@ -334,6 +334,7 @@ uv run python -m app.retrieval.search --item regulamento 7.2 --date 2026-09-15  
 uv run python -m app.retrieval.search --list --date 2027-01-15                   # documentos vigentes
 uv run --project backend python -m evals.dataset   # (na raiz) checar dataset e ver contagens
 uv run --project backend python -m evals.retrieval_eval --split dev [--mode hybrid|bm25|dense] [--k 5] [--no-save]   # (na raiz)
+uv run --project backend python -m evals.logfire_retrieval_eval [--limit 3] [--k 5]   # (na raiz) mesmo eval de retrieval como experimento no Logfire (credencial em backend/.logfire, fora do git)
 uv run python -m app.cli "pergunta" --date 2026-10-28
 uv run python -m evals.run_eval --split dev
 uv run uvicorn app.api.main:app --reload      # API

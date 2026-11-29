@@ -6,6 +6,7 @@ dependencies = [
     "anthropic",
     "fastapi",
     "pydantic",
+    "pydantic-evals[logfire]>=2.77.0",
     "pydantic-settings",
     "python-frontmatter",
     "PyYAML>=6.0,<7",
