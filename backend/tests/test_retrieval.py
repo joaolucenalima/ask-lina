@@ -19,9 +19,10 @@ TODAY = date(2026, 10, 28)
 IN_2027 = date(2027, 1, 15)
 
 
-@pytest.fixture
-def index(tmp_path: Path, fake_embedder: FakeEmbedder) -> CorpusIndex:
-    return build_index(OFFICIAL, fake_embedder, Settings(cache_dir=tmp_path))
+@pytest.fixture(scope="module")
+def index(tmp_path_factory: pytest.TempPathFactory) -> CorpusIndex:
+    cache_dir = tmp_path_factory.mktemp("cache")
+    return build_index(OFFICIAL, FakeEmbedder(), Settings(cache_dir=cache_dir))
 
 
 @pytest.fixture(scope="module")

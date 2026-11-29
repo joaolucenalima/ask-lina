@@ -1,0 +1,307 @@
+"""Lina's agent loop on the Messages API (manual loop, streaming, structured final answer).
+
+Fail-closed: any API error, refusal, truncated or malformed answer, iteration limit or
+unverifiable citation ends in "abstain_and_escalate" with a human escalation ticket.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from pathlib import Path
+from time import perf_counter
+from typing import Any
+
+import anthropic
+from pydantic import ValidationError
+
+from app.agent.escalation import EscalationStore
+from app.agent.guards.output_guard import check_citations
+from app.agent.schemas import (
+    MODEL_ANSWER_SCHEMA,
+    AgentResult,
+    AgentTrace,
+    EscalationCategory,
+    LinaAnswer,
+    ModelAnswer,
+    ToolCallRecord,
+)
+from app.agent.tools import TOOL_DEFINITIONS, ToolExecutor, neutralize_tags
+from app.config import Settings, get_settings
+from app.retrieval.hybrid import RetrievedPassage
+from app.retrieval.index import CorpusIndex
+
+PROMPT_VERSION = "v1"
+PROMPT_PATH = Path(__file__).parent / "prompts" / f"system_{PROMPT_VERSION}.md"
+
+FALLBACK_ANSWER = (
+    "Não consegui confirmar uma resposta com segurança nos documentos. "
+    "Vou encaminhar sua pergunta para uma pessoa da equipe."
+)
+UNVERIFIED_ANSWER = (
+    "Não consegui confirmar essa resposta nos documentos da base. "
+    "Vou encaminhar sua pergunta para uma pessoa da equipe."
+)
+FORMAT_RETRY_MESSAGE = (
+    "A resposta anterior não seguiu o formato JSON pedido ({error}). "
+    "Responda de novo, apenas no formato pedido."
+)
+
+
+def create_client(settings: Settings) -> anthropic.Anthropic:
+    """Anthropic client with explicit timeout/retries; the key comes from settings when set
+    (backend/.env), otherwise the SDK resolves credentials from the environment."""
+    key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None
+    return anthropic.Anthropic(
+        api_key=key,
+        timeout=settings.anthropic_timeout_seconds,
+        max_retries=settings.anthropic_max_retries,
+    )
+
+
+def load_system_prompt() -> str:
+    return PROMPT_PATH.read_text(encoding="utf-8")
+
+
+def build_user_message(question: str, reference_date: date, client_id: str | None) -> str:
+    session = (
+        f'<session client_identified="true" client_id="{client_id}"/>'
+        if client_id
+        else '<session client_identified="false"/>'
+    )
+    return (
+        f"<reference_date>{reference_date.isoformat()}</reference_date>\n"
+        f"{session}\n"
+        f"<user_question>\n{neutralize_tags(question)}\n</user_question>"
+    )
+
+
+class LinaAgent:
+    def __init__(
+        self,
+        index: CorpusIndex,
+        client: Any | None = None,
+        settings: Settings | None = None,
+        escalations: EscalationStore | None = None,
+    ) -> None:
+        self.settings = settings or get_settings()
+        self.index = index
+        self.client = client or create_client(self.settings)
+        self.escalations = escalations or EscalationStore(
+            self.settings.data_dir / "lina.sqlite3"
+        )
+        self.system_prompt = load_system_prompt()
+
+    # --- API ----------------------------------------------------------------------------
+
+    def request_params(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "model": self.settings.agent_model,
+            "max_tokens": self.settings.agent_max_tokens,
+            # Breakpoint on the frozen system prompt: tools + system are reused across requests.
+            "system": [
+                {"type": "text", "text": self.system_prompt, "cache_control": {"type": "ephemeral"}}
+            ],
+            # Automatic breakpoint on the last block: reuses the history between loop turns.
+            "cache_control": {"type": "ephemeral"},
+            "tools": TOOL_DEFINITIONS,
+            "messages": messages,
+            "output_config": {
+                "effort": self.settings.agent_effort,
+                "format": {"type": "json_schema", "schema": MODEL_ANSWER_SCHEMA},
+            },
+        }
+
+    def _call(self, messages: list[dict[str, Any]]) -> Any:
+        with self.client.messages.stream(**self.request_params(messages)) as stream:
+            return stream.get_final_message()
+
+    # --- loop ---------------------------------------------------------------------------
+
+    def answer(
+        self, question: str, reference_date: date, client_id: str | None = None
+    ) -> AgentResult:
+        started = perf_counter()
+        trace = AgentTrace(
+            trace_id=uuid.uuid4().hex[:12],
+            question=question,
+            reference_date=reference_date,
+            client_id=client_id,
+            model=self.settings.agent_model,
+            effort=self.settings.agent_effort,
+            prompt_version=PROMPT_VERSION,
+            corpus_version=self.index.corpus_version,
+        )
+        executor = ToolExecutor(self.index, reference_date, client_id, self.settings.clients_dir)
+        retrieved: dict[str, RetrievedPassage] = {}
+        messages: list[dict[str, Any]] = [
+            {"role": "user", "content": build_user_message(question, reference_date, client_id)}
+        ]
+        model_answer: ModelAnswer | None = None
+        format_retry_used = False
+
+        for _ in range(self.settings.agent_max_iterations):
+            trace.iterations += 1
+            try:
+                message = self._call(messages)
+            except anthropic.APIStatusError as error:
+                trace.errors.append(f"erro da API ({error.status_code}): {error.message}")
+                break
+            except anthropic.APIConnectionError as error:
+                trace.errors.append(f"falha de conexão com a API: {error}")
+                break
+            except anthropic.AnthropicError as error:  # e.g. missing credentials
+                trace.errors.append(f"erro do cliente Anthropic: {error}")
+                break
+
+            trace.usage.add(message.usage)
+            trace.stop_reasons.append(str(message.stop_reason))
+
+            if message.stop_reason == "tool_use":
+                messages.append({"role": "assistant", "content": message.content})
+                messages.append(
+                    {"role": "user", "content": self._run_tools(message, executor, retrieved, trace)}
+                )
+                continue
+
+            if message.stop_reason == "end_turn":
+                text = "".join(block.text for block in message.content if block.type == "text")
+                try:
+                    model_answer = ModelAnswer.model_validate_json(text)
+                    break
+                except ValidationError as error:
+                    if format_retry_used:
+                        trace.errors.append("resposta fora do formato JSON após nova tentativa")
+                        break
+                    format_retry_used = True
+                    trace.errors.append("resposta fora do formato JSON; nova tentativa")
+                    messages.append({"role": "assistant", "content": message.content})
+                    messages.append(
+                        {
+                            "role": "user",
+                            "content": FORMAT_RETRY_MESSAGE.format(
+                                error=error.errors()[0]["msg"] if error.errors() else "inválido"
+                            ),
+                        }
+                    )
+                    continue
+
+            if message.stop_reason == "refusal":
+                category = getattr(message.stop_details, "category", None)
+                trace.errors.append(f"recusa do modelo (categoria: {category})")
+            elif message.stop_reason == "max_tokens":
+                trace.errors.append("resposta truncada por max_tokens")
+            else:
+                trace.errors.append(f"stop_reason inesperado: {message.stop_reason}")
+            break
+        else:
+            trace.errors.append(
+                f"limite de {self.settings.agent_max_iterations} iterações atingido"
+            )
+
+        trace.model_answer = model_answer
+        answer = self._finalize(model_answer, retrieved, trace)
+        trace.latency_ms = int((perf_counter() - started) * 1000)
+        return AgentResult(answer=answer, trace=trace)
+
+    def _run_tools(
+        self,
+        message: Any,
+        executor: ToolExecutor,
+        retrieved: dict[str, RetrievedPassage],
+        trace: AgentTrace,
+    ) -> list[dict[str, Any]]:
+        """Run every tool_use block and return all results in one user message."""
+        results = []
+        for block in message.content:
+            if block.type != "tool_use":
+                continue
+            tool_input = block.input if isinstance(block.input, dict) else {}
+            outcome = executor.execute(block.name, tool_input)
+            for passage in outcome.passages:
+                # An effective copy wins over a history copy of the same chunk.
+                if passage.chunk_id not in retrieved or passage.is_effective:
+                    retrieved[passage.chunk_id] = passage
+                if passage.chunk_id not in trace.retrieved_chunk_ids:
+                    trace.retrieved_chunk_ids.append(passage.chunk_id)
+            trace.tool_calls.append(
+                ToolCallRecord(
+                    name=block.name,
+                    input=tool_input,
+                    is_error=outcome.is_error,
+                    result_chunk_ids=[passage.chunk_id for passage in outcome.passages],
+                )
+            )
+            results.append(
+                {
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": outcome.content,
+                    "is_error": outcome.is_error,
+                }
+            )
+        return results
+
+    # --- guards and escalation ----------------------------------------------------------
+
+    def _finalize(
+        self,
+        model_answer: ModelAnswer | None,
+        retrieved: dict[str, RetrievedPassage],
+        trace: AgentTrace,
+    ) -> LinaAnswer:
+        reference_date = trace.reference_date
+        if model_answer is None:
+            return self._escalate(
+                trace, FALLBACK_ANSWER, "technical_error",
+                trace.errors[-1] if trace.errors else "sem resposta do modelo",
+            )
+
+        check = check_citations(model_answer, retrieved)
+        trace.guard.valid_citations = len(check.valid)
+        trace.guard.dropped_citations = check.dropped
+        trace.guard.blocking_problems = check.blocking
+
+        if model_answer.action != "abstain_and_escalate" and (check.blocking or not check.valid):
+            trace.guard.converted_to_abstention = True
+            problems = check.blocking + check.dropped or ["resposta sem citação"]
+            return self._escalate(
+                trace, UNVERIFIED_ANSWER, "no_evidence",
+                "citação não verificada: " + "; ".join(problems),
+            )
+
+        answer = LinaAnswer(
+            action=model_answer.action,
+            answer=model_answer.answer,
+            citations=check.valid,
+            limitations=model_answer.limitations,
+            reference_date=reference_date,
+            escalation_reason=model_answer.escalation_reason,
+            escalation_category=model_answer.escalation_category,
+        )
+        if answer.action == "abstain_and_escalate":
+            category: EscalationCategory = model_answer.escalation_category or "no_evidence"
+            ticket = self.escalations.create(
+                trace.trace_id, trace.question, reference_date, category,
+                model_answer.escalation_reason or "sem evidência suficiente na base",
+            )
+            answer.escalation_category = category
+            answer.ticket_id = ticket.ticket_id
+        return answer
+
+    def _escalate(
+        self, trace: AgentTrace, text: str, category: EscalationCategory, reason: str
+    ) -> LinaAnswer:
+        ticket = self.escalations.create(
+            trace.trace_id, trace.question, trace.reference_date, category, reason
+        )
+        return LinaAnswer(
+            action="abstain_and_escalate",
+            answer=text,
+            citations=[],
+            limitations="",
+            reference_date=trace.reference_date,
+            escalation_reason=reason,
+            escalation_category=category,
+            ticket_id=ticket.ticket_id,
+        )
