@@ -114,9 +114,18 @@ class TokenUsage(BaseModel):
 
 
 class GuardReport(BaseModel):
+    # input guard
+    input_flags: list[str] = Field(default_factory=list)
+    input_rejected: str | None = None
+    # retrieved text that tries to give orders: "<chunk_id>: <flags>"
+    document_flags: list[str] = Field(default_factory=list)
+    reinforcements: list[str] = Field(default_factory=list)  # "question" / "documents"
+    # output guard
     valid_citations: int = 0
     dropped_citations: list[str] = Field(default_factory=list)
     blocking_problems: list[str] = Field(default_factory=list)
+    number_problems: list[str] = Field(default_factory=list)
+    promise_problems: list[str] = Field(default_factory=list)
     converted_to_abstention: bool = False
 
 

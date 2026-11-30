@@ -230,12 +230,25 @@ def test_malformed_json_twice_escalates(index: CorpusIndex, settings: Settings) 
 def test_bad_stop_reasons_escalate(
     index: CorpusIndex, settings: Settings, stop_reason: str, error: str
 ) -> None:
-    result, _, store = run(index, settings, [message([], stop_reason=stop_reason)])
+    attempts = 2 if stop_reason == "max_tokens" else 1  # max_tokens gets one new attempt
+    result, client, store = run(index, settings, [message([], stop_reason=stop_reason)] * attempts)
 
     assert result.answer.action == "abstain_and_escalate"
     assert result.answer.escalation_category == "technical_error"
     assert error in result.trace.errors[-1]
     assert len(store.list()) == 1
+    assert len(client.messages.calls) == attempts
+
+
+def test_truncated_answer_gets_one_new_attempt(index: CorpusIndex, settings: Settings) -> None:
+    truncated = message([{"type": "text", "text": '{"action": "ans'}], stop_reason="max_tokens")
+    result, client, _ = run(
+        index, settings, [SEARCH_COMPLAINTS, truncated, final(citations=[COMPLAINT_CITATION])]
+    )
+
+    assert result.answer.action == "answer"
+    # The truncated turn is discarded: the retry resends the same history.
+    assert client.messages.calls[2]["messages"] == client.messages.calls[1]["messages"]
 
 
 def test_iteration_limit_escalates(index: CorpusIndex, settings: Settings) -> None:

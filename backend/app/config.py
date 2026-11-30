@@ -42,6 +42,13 @@ class Settings(BaseSettings):
     anthropic_timeout_seconds: float = 60.0
     anthropic_max_retries: int = 3
 
+    # Guardrails (phase 5)
+    max_question_chars: int = 2000
+    # How the operator reminder reaches the model when an injection signal is found:
+    # "system" = mid-conversation system message (operator channel, keeps the cache);
+    # "user" = fallback text block inside the user turn, if the API rejects the first.
+    guard_reinforcement_channel: Literal["system", "user"] = "system"
+
 
 @lru_cache
 def get_settings() -> Settings:

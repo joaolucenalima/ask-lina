@@ -70,10 +70,20 @@ def format_result(result: AgentResult, show_trace: bool = True) -> str:
             f"cache lido {usage.cache_read_input_tokens}, "
             f"cache gravado {usage.cache_creation_input_tokens}"),
         ]
-        if trace.guard.dropped_citations or trace.guard.blocking_problems:
+        guard = trace.guard
+        if guard.input_flags or guard.document_flags:
             lines.append(
-                "guard: " + "; ".join(trace.guard.blocking_problems + trace.guard.dropped_citations)
+                f"sinais de injeção: pergunta {guard.input_flags or '-'}; "
+                f"documentos {guard.document_flags or '-'}; reforço: {guard.reinforcements or '-'}"
             )
+        problems = (
+            guard.blocking_problems + guard.number_problems + guard.promise_problems
+            + guard.dropped_citations
+        )
+        if guard.input_rejected:
+            problems.insert(0, f"entrada rejeitada: {guard.input_rejected}")
+        if problems:
+            lines.append("guard: " + "; ".join(problems))
         if trace.errors:
             lines.append("erros: " + "; ".join(trace.errors))
     return "\n".join(lines)

@@ -113,7 +113,7 @@ class ToolOutcome:
 
 def neutralize_tags(text: str) -> str:
     """Stop retrieved text from closing or opening our own delimiter tags."""
-    return re.sub(r"</?\s*(retrieved_document|user_question|reference_date)",
+    return re.sub(r"</?\s*(retrieved_document|user_question|reference_date|guard_notice)",
                   lambda match: match.group(0).replace("<", "‹"), text, flags=re.IGNORECASE)
 
 
