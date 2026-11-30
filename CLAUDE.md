@@ -185,6 +185,14 @@ class LinaAnswer(ModelAnswer-like):        # o que o usuário recebe
 ### 7.6 Avaliação inicial (`evals/run_eval.py`)
 Roda o agente de verdade sobre o dataset (cada caso no corpus do seu cenário) e mede, em n/N, por categoria: ação correta, recall e precisão de abstenção, citação (algum item esperado citado / todos), conversões feitas pelo guard, erros, latência p50/p95, tokens e custo estimado. Grava `evals/reports/agent-<split>-<effort>-<timestamp>.json` com todas as respostas, para leitura manual. Opções: `--ids`, `--scenario`, `--limit`, `--effort`, `--workers`. O holdout exige `--final`. O LLM-as-judge entra na Fase 8.
 
+### 7.7 Logfire
+
+O core emite spans `lina.answer`, `lina.model`, `lina.tool` e `lina.guard`. O runner de avaliação agrupa cada execução em `lina.eval.case`, com ação esperada, ação obtida e scores de citação. O atributo `trace_id` liga os spans ao trace da CLI e ao relatório JSON. São registrados modelo, effort, versões, duração, tokens incluindo cache, chunks recuperados, contadores do guard e encaminhamento.
+
+Para exportar, configure `LINA_LOGFIRE_ENABLED=true` e `LOGFIRE_TOKEN` em `backend/.env`, ou use as credenciais existentes em `backend/.logfire`. A exportação depende da ativação e da presença de credenciais. O serviço é `lina-agent`. A CLI e o eval fazem flush ao terminar. Os atributos contêm metadados operacionais, e as exceções registram classe e status HTTP. Perguntas, respostas e argumentos das tools ficam no trace local.
+
+O `Settings` lê `backend/.env` em qualquer diretório de execução. Um `.env` no diretório atual tem precedência sobre ele, e variáveis do ambiente têm precedência sobre ambos.
+
 ## 8. Guardrails e segurança (Fase 5)
 
 Defesa em camadas (referências OWASP LLM01 e o cheat sheet), **sem prometer imunidade**:
