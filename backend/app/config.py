@@ -1,0 +1,55 @@
+"""Application settings loaded from environment variables (prefix LINA_) and backend/.env."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="LINA_",
+        env_file=(REPO_ROOT / "backend" / ".env", ".env"),
+        extra="ignore",
+    )
+
+    corpus_dir: Path = REPO_ROOT / "corpus" / "official"
+    scenarios_dir: Path = REPO_ROOT / "corpus" / "scenarios"
+    cache_dir: Path = REPO_ROOT / ".cache"
+    data_dir: Path = REPO_ROOT / ".data"  # SQLite (escalation tickets); outside git
+
+    embedding_model: str = "intfloat/multilingual-e5-small"
+    retrieval_top_n: int = 5
+    retrieval_candidates: int = 20
+    rrf_k: int = 60
+
+    # Read from ANTHROPIC_API_KEY (environment or backend/.env) and passed to the client.
+    anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
+
+    logfire_enabled: bool = False
+    logfire_token: SecretStr | None = Field(default=None, validation_alias="LOGFIRE_TOKEN")
+
+    agent_model: str = "claude-haiku-5-5"
+    agent_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    agent_max_tokens: int = 16000
+    agent_max_iterations: int = 6
+    anthropic_timeout_seconds: float = 60.0
+    anthropic_max_retries: int = 3
+
+    # Guardrails (phase 5)
+    max_question_chars: int = 2000
+    # How the operator reminder reaches the model when an injection signal is found:
+    # "system" = mid-conversation system message (operator channel, keeps the cache);
+    # "user" = fallback text block inside the user turn, if the API rejects the first.
+    guard_reinforcement_channel: Literal["system", "user"] = "system"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

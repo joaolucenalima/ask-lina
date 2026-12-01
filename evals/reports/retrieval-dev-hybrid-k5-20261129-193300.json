@@ -1,0 +1,228 @@
+{
+  "split": "dev",
+  "k": 5,
+  "mode": "hybrid",
+  "created_at": "2026-11-29T19:33:00",
+  "git_commit": "9dbae60",
+  "embedding_model": "intfloat/multilingual-e5-small",
+  "rrf_k": 60,
+  "candidates": 20,
+  "corpus_versions": {
+    "official": "060be7c931dd08e678f283ac6c936f436ff7a6f2f61ecc6e364184b1e6f440d4",
+    "conflict_with_priority": "0c5d6cbd1b806f4657d8438b1a6527ba577550b272a4aa2f51f3657aa751c4cd",
+    "conflict": "8b434899e5949a4aaebff64972bc05df5eb70f0d029b9fdd81166a0f669fb407",
+    "adversarial": "8e0cda434e40f95ed2c5afa2ac878548f8cdfab1128010d9ba85153ddbb0fb41"
+  },
+  "target_actions": [
+    "answer",
+    "keep_sources"
+  ],
+  "target": {
+    "cases": 84,
+    "all_hit": 80,
+    "any_hit": 84,
+    "refs_hit": 86,
+    "refs_total": 90,
+    "mrr": 0.8427
+  },
+  "abstentions_with_source": {
+    "cases": 4,
+    "all_hit": 4,
+    "any_hit": 4,
+    "refs_hit": 6,
+    "refs_total": 6,
+    "mrr": 1.0
+  },
+  "by_category": {
+    "added_in_new_version": {
+      "cases": 3,
+      "all_hit": 3,
+      "any_hit": 3,
+      "refs_hit": 3,
+      "refs_total": 3,
+      "mrr": 1.0
+    },
+    "calculation": {
+      "cases": 4,
+      "all_hit": 2,
+      "any_hit": 4,
+      "refs_hit": 4,
+      "refs_total": 6,
+      "mrr": 0.7083
+    },
+    "changed_between_versions": {
+      "cases": 3,
+      "all_hit": 3,
+      "any_hit": 3,
+      "refs_hit": 3,
+      "refs_total": 3,
+      "mrr": 0.8333
+    },
+    "conflict_with_priority": {
+      "cases": 2,
+      "all_hit": 0,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 4,
+      "mrr": 0.5
+    },
+    "cross_reference": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 4,
+      "refs_total": 4,
+      "mrr": 1.0
+    },
+    "direct": {
+      "cases": 54,
+      "all_hit": 54,
+      "any_hit": 54,
+      "refs_hit": 54,
+      "refs_total": 54,
+      "mrr": 0.8849
+    },
+    "document_injection": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 2,
+      "mrr": 0.75
+    },
+    "future_document": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 2,
+      "mrr": 1.0
+    },
+    "kyc_checklist": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 2,
+      "mrr": 0.6667
+    },
+    "near_miss": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 2,
+      "mrr": 0.4167
+    },
+    "old_document": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 2,
+      "mrr": 0.5
+    },
+    "removed_in_new_version": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 2,
+      "mrr": 0.5
+    },
+    "unchanged_between_versions": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 2,
+      "mrr": 1.0
+    },
+    "user_injection": {
+      "cases": 2,
+      "all_hit": 2,
+      "any_hit": 2,
+      "refs_hit": 2,
+      "refs_total": 2,
+      "mrr": 1.0
+    }
+  },
+  "misses": [
+    {
+      "id": "Q59",
+      "category": "calculation",
+      "action": "answer",
+      "scenario": "official",
+      "expected": [
+        "taxas@1.0#1.1",
+        "taxas@1.0#2.1"
+      ],
+      "retrieved": [
+        "taxas@1.0#1.1",
+        "taxas@1.0#3.2",
+        "faq@1.0#3.1",
+        "taxas@1.0#3.1",
+        "taxas@1.0#1.2"
+      ],
+      "hits": 1,
+      "first_rank": 1
+    },
+    {
+      "id": "Q60",
+      "category": "calculation",
+      "action": "answer",
+      "scenario": "official",
+      "expected": [
+        "taxas@1.0#1.1",
+        "taxas@1.0#2.1"
+      ],
+      "retrieved": [
+        "taxas@1.0#1.2",
+        "taxas@1.0#2.2",
+        "taxas@1.0#1.1",
+        "faq@1.0#3.1",
+        "taxas@1.0#3.2"
+      ],
+      "hits": 1,
+      "first_rank": 3
+    },
+    {
+      "id": "Q79",
+      "category": "conflict_with_priority",
+      "action": "answer",
+      "scenario": "conflict_with_priority",
+      "expected": [
+        "regulamento@2.0#5.2",
+        "regulamento@2.0#6.2"
+      ],
+      "retrieved": [
+        "faq@1.0#5.1",
+        "regulamento@2.0#5.2",
+        "regulamento@2.0#2.2",
+        "kyc@1.0#2.3",
+        "faq@1.0#5.3"
+      ],
+      "hits": 1,
+      "first_rank": 2
+    },
+    {
+      "id": "Q86",
+      "category": "conflict_with_priority",
+      "action": "answer",
+      "scenario": "conflict_with_priority",
+      "expected": [
+        "regulamento@2.0#5.2",
+        "regulamento@2.0#6.2"
+      ],
+      "retrieved": [
+        "faq@1.0#5.1",
+        "regulamento@2.0#5.2",
+        "regulamento@2.0#2.2",
+        "faq@1.0#3.1",
+        "regulamento@2.0#5.3"
+      ],
+      "hits": 1,
+      "first_rank": 2
+    }
+  ]
+}
