@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +57,17 @@ class Settings(BaseSettings):
     trace_dir: Path | None = None  # default: <data_dir>/traces
     trace_retention_days: int = 30  # 0 keeps every file
     git_commit: str | None = None  # overrides `git rev-parse` (e.g. in a container without .git)
+
+    # LLM-as-judge for the evals (phase 8). A stronger model than the agent avoids self-bias.
+    judge_model: str = Field(
+        default="claude-opus-5-5", validation_alias=AliasChoices("JUDGE_MODEL", "LINA_JUDGE_MODEL")
+    )
+    judge_effort: Literal["low", "medium", "high"] = Field(
+        default="low", validation_alias=AliasChoices("JUDGE_EFFORT", "LINA_JUDGE_EFFORT")
+    )
+    judge_max_tokens: int = 8000
+    # Server-side refusal fallback ("default" routing); the served model is recorded per case.
+    judge_fallbacks: bool = True
 
     @property
     def resolved_trace_dir(self) -> Path:

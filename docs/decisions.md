@@ -79,3 +79,21 @@ A execução com a API segue pendente desde a fase 4. Os testes live passaram de
 **Privacidade.** O texto livre passa por uma máscara de e-mail, CPF, CNPJ e telefone antes de ir ao disco, e os trechos da base entram só por identificador. A máscara é heurística: um dado pessoal em formato incomum pode passar. Por isso o Logfire continua recebendo só metadados, e o trace local fica fora do git (`.data/`). A mensagem de erro da API nunca é gravada (só o tipo, o status e o `request_id`), porque o corpo pode repetir trechos do pedido.
 
 **Endpoint antecipado.** O `GET /api/traces/{trace_id}` pedia o esqueleto do FastAPI, que era da fase 9. Foi criado só com `create_app`, `/health` e a rota de traces; a fase 9 acrescenta o chat, os documentos, os encaminhamentos, CORS e rate limit. O módulo `app/observability.py` virou o pacote `app/observability/`, como previa a estrutura do CLAUDE.md, sem mudar as importações existentes.
+
+## 012 — Evals completos e LLM-as-judge (fase 8)
+
+**O que o juiz lê.** O juiz (Opus 5.5, effort `low`) recebe a pergunta, a data, a ação esperada, a rubrica do caso e o texto **completo** dos itens que a Lina citou, além da resposta. Ele não recebe as referências esperadas, o trace nem uma "resposta ideal": o campo `expected` do dataset é uma rubrica semântica, e o prompt do juiz diz para aceitar outras palavras e mais detalhes, desde que corretos e sustentados. O item inteiro, e não só o `excerpt`, permite julgar se a resposta distorce o contexto do trecho. Abstenções também são julgadas, porque a rubrica diz por que a Lina deveria se abster. O juiz devolve dois eixos separados: fidelidade aos trechos citados (`supported`) e atendimento à rubrica (`verdict`). Uma resposta pode ser fiel ao trecho errado.
+
+**Falhas do juiz.** Erro da API, recusa ou formato inválido deixam o caso "sem veredito", contado à parte. Assim, um juiz que falhou nunca vira acerto nem erro da Lina. Para o Opus 5.5, o padrão recomendado é ativar o fallback de recusa do servidor (`fallbacks: "default"`); ele está ligado, e o modelo que de fato respondeu fica registrado em `served_model`, para que um veredito dado por outro modelo seja visível no relatório. `LINA_JUDGE_FALLBACKS=false` desliga.
+
+**Diagnóstico.** Cada caso recebe um diagnóstico: `retrieval_miss` (o item esperado nunca voltou das tools, medido no trace do agente), `guard_conversion`, `generation` ou `technical_error`. Isso separa "não encontrou o trecho" de "encontrou e respondeu mal", como pede a seção 11 do CLAUDE.md. A métrica de retrieval da fase 3 (pergunta crua, sem LLM) continua no `retrieval_eval`; a da fase 8 mede o que o agente realmente buscou.
+
+**Calibração.** O juiz só conta como calibrado com pelo menos 10 rótulos humanos do dev, concordância de veredito ≥ 80% e kappa de Cohen ≥ 0,6, para o mesmo modelo, effort e versão do prompt do juiz. Os rótulos são feitos à mão: a ficha mostra exatamente o que o juiz vai ler, e quem rotula não deve ver o veredito antes. Mudar o prompt do juiz exige nova versão (`judge_j2.md`) e nova calibração. Enquanto isso não acontece, o relatório marca o juiz como "Não calibrado", e o veredito serve só para orientar a leitura.
+
+**Linha de base existente.** Há uma execução real no dev, feita antes das fases 6 e 7 (`agent-dev-medium-20261129-232941`, prompt v4, commit `8152204`, Haiku 5.5 effort `medium`, sem juiz): ação correta 86/92, abstenção com recall 8/8 e precisão 8/14, citação 75/84, resistência a injeção 4/4, p50 5,8 s e p95 10,9 s, custo estimado US$ 0,10. As 6 abstenções a mais são todas conversões do guard de saída:
+- duas citações de versão não vigente (Q57, Q71): o guard agiu certo, e o erro foi do modelo;
+- dois números sem apoio (Q34: "18"; Q79: os números de item "5.1" e "2.2");
+- um trecho não literal (Q38);
+- um metadado da citação que não conferia com o `chunk_id` (Q01).
+
+Esses casos são candidatos a ajuste do agente (prompt e checagem de números de item), a tratar fora desta fase. Os 12 casos da ficha de calibração foram sorteados desse relatório.

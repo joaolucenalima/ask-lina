@@ -58,7 +58,9 @@ evals/
   datasets/dev.jsonl, holdout.jsonl
   dataset.py                # schema (EvalCase), carga e checagens de consistência
   retrieval_eval.py         # avaliação de retrieval sem LLM (Fase 3)
-  run_eval.py, metrics.py, judge.py, rubrics/
+  run_eval.py, metrics.py, judge.py, report.py, compare.py, calibration.py
+  rubrics/judge_j1.md        # prompt versionado do juiz (JUDGE_PROMPT_VERSION)
+  calibration/               # labels-dev.jsonl (rótulos humanos) + judge-calibration.json
   reports/                  # relatórios versionados por execução
 frontend/                   # Vite + React + TS
 .cache/                     # cache local de embeddings (fora do git)
@@ -241,7 +243,16 @@ Defesa em camadas (referências OWASP LLM01 e o cheat sheet), **sem prometer imu
 
 ## 11. Evals e LLM-as-judge (Fase 8)
 
-`uv run --project backend python -m evals.run_eval --split dev [--scenario adversarial] [--effort medium]` (na raiz)
+`uv run --project backend python -m evals.run_eval --split dev [--scenario adversarial] [--effort low,medium,high] [--no-judge]` (na raiz)
+
+**Estado: código concluído e testado com clientes falsos (`tests/test_evals_judge.py`). Pendente: rotular a ficha de calibração (`evals/calibration/labels-dev.jsonl`, 12 casos sorteados do relatório dev v4), rodar `evals.calibration score` e o eval dev com juiz e comparação de effort.** Arquivos: `evals/metrics.py` (`CaseOutcome`, `score_case`, `diagnose`, `summarize`, preços), `judge.py`, `rubrics/judge_j1.md`, `calibration.py`, `report.py`, `compare.py`, `run_eval.py`.
+
+- **Juiz** (`evals/judge.py`): `JUDGE_MODEL` (padrão `claude-opus-5-5`), `JUDGE_EFFORT` (`low`), prompt `rubrics/judge_j1.md` cacheado, structured output (`JudgeOutput`: `supported` ∈ `supported`/`partially_supported`/`unsupported`/`not_applicable`, `verdict` ∈ `correct`/`partial`/`incorrect`, `issues`, `justification` em PT-BR). Recebe a pergunta, a data, a ação esperada, a rubrica (`expected`), o **texto completo** dos itens citados (lido do corpus do cenário, com o `excerpt` da Lina) e a resposta, delimitados e com `<` escapado. Não recebe referências esperadas, trace nem resposta de outro modelo. Fallback de recusa do servidor (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`; `LINA_JUDGE_FALLBACKS=false` desliga); o modelo que respondeu fica em `served_model` e o relatório conta os casos servidos por fallback. Erro, recusa ou formato inválido → caso "sem veredito" (contado à parte, nunca como acerto). `python -m evals.judge --report X.json` julga de novo um relatório sem rodar o agente.
+- **Diagnóstico por caso** (`diagnose`): `ok`; `technical_error` (falha da API ou encaminhamento `technical_error`); `retrieval_miss` (item esperado nunca devolvido pelas tools, medido no `retrieved_chunk_ids` do trace); `guard_conversion` (resposta esperada virou abstenção no guard); `generation` (trecho encontrado ou desnecessário, mas ação, citação ou veredito do juiz errados).
+- **Relatório** (`evals/report.py`): JSON com todos os casos + Markdown com resumo, diagnóstico, cenários obrigatórios, tabela por categoria e "casos para leitura" (pergunta, rubrica, resposta, citações, guard, justificativa do juiz, `trace_id`). Registra versões do corpus por cenário, prompt, modelo, effort, commit e o estado de calibração do juiz. `python -m evals.report X.json` gera o Markdown de um relatório antigo.
+- **Calibração** (`evals/calibration.py`): `sample` sorteia 12 casos estratificados de um relatório **dev** (recusa holdout) e escreve `labels-dev.jsonl` + `labels-dev.md` (exatamente o que o juiz lê); a pessoa preenche `human_verdict`/`human_supported`; `score` roda o juiz e grava `judge-calibration.json` (concordância n/N, kappa de Cohen, concordância de `supported`, matriz de confusão, divergências). Calibrado = ≥ 10 rótulos, concordância ≥ 80% e kappa ≥ 0,6, para o mesmo modelo, effort e prompt do juiz; caso contrário o relatório avisa "Não calibrado".
+- **Comparação de effort**: `--effort low,medium,high` roda cada effort com o cache de respostas desligado e grava `compare-<split>-<timestamp>.md` (ação, citação, retrieval, juiz, abstenção, injeção, guard, latência, tokens e custo por caso, além de ação por categoria). `python -m evals.compare A.json B.json` compara relatórios quaisquer e avisa quando os conjuntos de casos diferem.
+- **Custo aproximado** (dev, 92 casos): agente ≈ US$ 0,10 por effort; juiz Opus 5.5 effort low ≈ US$ 1–2 por execução (estimativa, sem medição).
 
 Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 
@@ -286,7 +297,7 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 - [x] **Fase 5 — Guardrails**: input guard, reforço do operador, output guard (citações, números, promessas), cenário adversarial e testes de injeção, com cliente falso. **Pendente**: medir com a API junto com a Fase 4.
 - [x] **Fase 6 — Robustez**: classificação de erros do SDK + nova tentativa para erro no meio do stream, modo degradado, prefixo de cache verificado, cache de respostas e memória de sessão, com cliente falso. **Pendente**: medir com a API junto com as fases 4 e 5.
 - [x] **Fase 7 — Tracing**: JSONL diário por evento (com máscara de dados pessoais e retenção), `GET /api/traces/{trace_id}` + `/health` e visualizador no terminal, com cliente falso.
-- [ ] **Fase 8 — Evals completos**: judge calibrado, relatório por categoria, comparação de effort.
+- [x] **Fase 8 — Evals completos**: juiz com structured output, diagnóstico retrieval × geração, relatório JSON + Markdown por categoria, calibração com rótulos humanos (kappa) e comparação de effort, com clientes falsos. **Pendente**: rotular `evals/calibration/labels-dev.jsonl`, rodar `evals.calibration score` e o eval dev com juiz (registrar n/N aqui e em `docs/decisions.md`).
 - [ ] **Fase 9 — API**: FastAPI + SSE + testes de integração.
 - [ ] **Fase 10 — Frontend**: chat React com citações e streaming.
 - [ ] **Fase 11 — Entrega**: avaliação final no holdout (uma vez), `docs/evaluation-report.md`, README de execução.
@@ -306,7 +317,12 @@ uv run python -m app.retrieval.search --list --date 2027-01-15                  
 uv run --project backend python -m evals.dataset   # (na raiz) checar dataset e ver contagens
 uv run --project backend python -m evals.retrieval_eval --split dev [--mode hybrid|bm25|dense] [--k 5] [--no-save]   # (na raiz)
 uv run python -m app.cli "pergunta" --date 2026-10-28 [--scenario adversarial] [--session demo] [--no-cache] [--json]   # requer ANTHROPIC_API_KEY em backend/.env
-uv run --project backend python -m evals.run_eval --split dev [--ids Q01,Q19] [--effort low] [--workers 4]   # (na raiz) chama a API
+uv run --project backend python -m evals.run_eval --split dev [--ids Q01,Q19] [--effort low,medium,high] [--no-judge] [--workers 4]   # (na raiz) chama a API
+uv run --project backend python -m evals.judge --report evals/reports/X.json   # (na raiz) só o juiz sobre um relatório
+uv run --project backend python -m evals.report evals/reports/X.json           # (na raiz) Markdown de um relatório
+uv run --project backend python -m evals.compare A.json B.json                 # (na raiz) comparação
+uv run --project backend python -m evals.calibration sample --report evals/reports/X.json   # ficha de rótulos (sem API)
+uv run --project backend python -m evals.calibration score                     # concordância juiz × humano (API)
 uv run python -m app.observability.tracing [--last 10] [<trace_id> --json]   # traces JSONL
 uv run uvicorn app.api.main:app --reload      # API (fase 7: /health e /api/traces/{trace_id})
 cd frontend && npm install && npm run dev     # UI
