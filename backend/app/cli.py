@@ -4,6 +4,8 @@ Examples (from backend/, with ANTHROPIC_API_KEY in backend/.env):
     uv run python -m app.cli "Qual o prazo de resposta a reclamações?" --date 2026-10-28
     uv run python -m app.cli "Enviei a ficha e o comprovante. Que documento falta no meu cadastro?"
     uv run python -m app.cli "Qual o prazo para responder a uma reclamação?" --scenario adversarial
+    uv run python -m app.cli "Quanto custa o extrato avulso?" --session demo
+    uv run python -m app.cli "E se eu pedir três?" --session demo      # follow-up (memory)
 """
 
 from __future__ import annotations
@@ -15,9 +17,10 @@ from collections.abc import Sequence
 from datetime import date
 
 from app.agent.loop import LinaAgent
+from app.agent.memory import SESSION_ID
 from app.agent.schemas import AgentResult
 from app.config import get_settings
-from app.retrieval.index import build_index
+from app.retrieval.index import CorpusIndex, build_index
 
 ACTION_LABELS = {
     "answer": "Respondido",
@@ -31,6 +34,12 @@ def _parse_date(value: str) -> date:
         return date.fromisoformat(value)
     except ValueError as error:
         raise argparse.ArgumentTypeError(f"data inválida '{value}', use AAAA-MM-DD") from error
+
+
+def _parse_session(value: str) -> str:
+    if not SESSION_ID.match(value):
+        raise argparse.ArgumentTypeError("use de 1 a 64 caracteres: letras, números, _ ou -")
+    return value
 
 
 def format_result(result: AgentResult, show_trace: bool = True) -> str:
@@ -66,6 +75,14 @@ def format_result(result: AgentResult, show_trace: bool = True) -> str:
             (f"trace {trace.trace_id} · {trace.model} effort={trace.effort} · "
             f"iterações {trace.iterations} · {trace.latency_ms} ms"),
             f"tools: {tools}",
+            *(
+                [f"resposta do cache (trace original {trace.cached_trace_id})"]
+                if trace.cache_hit else []
+            ),
+            *(
+                [f"sessão {trace.session_id}: {trace.history_turns} turno(s) anteriores enviados"]
+                if trace.session_id else []
+            ),
             (f"tokens: entrada {usage.input_tokens}, saída {usage.output_tokens}, "
             f"cache lido {usage.cache_read_input_tokens}, "
             f"cache gravado {usage.cache_creation_input_tokens}"),
@@ -99,6 +116,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--scenario", choices=("adversarial", "conflict", "conflict_with_priority", "no_fees"), help="base de teste"
     )
+    parser.add_argument(
+        "--session", type=_parse_session,
+        help="id da conversa: guarda os últimos turnos para perguntas de acompanhamento",
+    )
+    parser.add_argument("--no-cache", action="store_true", help="ignora o cache de respostas")
     parser.add_argument("--json", action="store_true", help="imprime resposta e trace em JSON")
     args = parser.parse_args(argv)
 
@@ -114,10 +136,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("Defina ANTHROPIC_API_KEY em backend/.env (veja .env.example na raiz).")
         return 2
 
+    if args.no_cache:
+        settings = settings.model_copy(update={"response_cache_enabled": False})
     corpus_dir = settings.scenarios_dir / args.scenario if args.scenario else settings.corpus_dir
-    agent = LinaAgent(build_index(corpus_dir), settings=settings)
+    index: CorpusIndex | None = None
+    index_error = None
     try:
-        result = agent.answer(args.question, args.date)
+        index = build_index(corpus_dir, settings=settings)
+    except Exception as error:  # noqa: BLE001 - any index failure → degraded mode (abstain)
+        index_error = f"{type(error).__name__}: {error}"
+        print(f"Aviso: índice indisponível ({index_error}); modo degradado.", file=sys.stderr)
+    agent = LinaAgent(index, settings=settings, index_error=index_error)
+    try:
+        result = agent.answer(args.question, args.date, session_id=args.session)
     finally:
         agent.telemetry.force_flush()
     if args.json:

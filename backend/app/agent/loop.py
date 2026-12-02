@@ -6,12 +6,20 @@ input or answer that fails the output guard ends in "abstain_and_escalate" with 
 Layers (phase 5): input guard (normalize, size limit, injection flags) → operator reminder when
 the question or a retrieved passage tries to give orders → output guard (citations, numbers,
 forbidden promises). Flags never block on their own; only the output guard decides.
+
+Robustness (phase 6): API failures are classified by typed SDK exception (the SDK itself retries
+429/5xx/connection errors with backoff and retry-after; the loop retries once an error event
+that arrives mid-stream). A broken index ends the question in abstention (degraded mode).
+Approved answers go to a response cache; a short per-session memory helps resolve follow-ups
+but is never a source of rules.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import uuid
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from time import perf_counter
@@ -21,6 +29,8 @@ import anthropic
 import logfire
 from pydantic import ValidationError
 
+from app.agent.cache import ResponseCache, cache_key
+from app.agent.errors import ToolFailure, classify_api_error, describe_failure
 from app.agent.escalation import EscalationStore
 from app.agent.guards.input_guard import check_input, detect_injection
 from app.agent.guards.output_guard import (
@@ -29,6 +39,7 @@ from app.agent.guards.output_guard import (
     check_promises,
     without_flagged_lines,
 )
+from app.agent.memory import ConversationMemory, Turn, check_session_id
 from app.agent.schemas import (
     MODEL_ANSWER_SCHEMA,
     AgentResult,
@@ -44,8 +55,11 @@ from app.observability import get_telemetry, metadata_span
 from app.retrieval.hybrid import RetrievedPassage
 from app.retrieval.index import CorpusIndex
 
-PROMPT_VERSION = "v4"
+PROMPT_VERSION = "v5"
 PROMPT_PATH = Path(__file__).parent / "prompts" / f"system_{PROMPT_VERSION}.md"
+UNAVAILABLE_CORPUS = "unavailable"
+
+logger = logging.getLogger(__name__)
 
 FALLBACK_ANSWER = (
     "Não consegui confirmar uma resposta com segurança nos documentos. "
@@ -53,6 +67,10 @@ FALLBACK_ANSWER = (
 )
 UNVERIFIED_ANSWER = (
     "Não consegui confirmar essa resposta nos documentos da base. "
+    "Vou encaminhar sua pergunta para uma pessoa da equipe."
+)
+DEGRADED_ANSWER = (
+    "A base de documentos está indisponível no momento, então não consigo responder com fontes. "
     "Vou encaminhar sua pergunta para uma pessoa da equipe."
 )
 REJECTED_ANSWER = (
@@ -82,7 +100,9 @@ def create_client(settings: Settings) -> anthropic.Anthropic:
     key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None
     return anthropic.Anthropic(
         api_key=key,
-        timeout=settings.anthropic_timeout_seconds,
+        timeout=anthropic.Timeout(
+            settings.anthropic_timeout_seconds, connect=settings.anthropic_connect_timeout_seconds
+        ),
         max_retries=settings.anthropic_max_retries,
     )
 
@@ -91,32 +111,72 @@ def load_system_prompt() -> str:
     return PROMPT_PATH.read_text(encoding="utf-8")
 
 
-def build_user_message(question: str, reference_date: date) -> str:
-    return (
-        f"<reference_date>{reference_date.isoformat()}</reference_date>\n"
-        f"<user_question>\n{neutralize_tags(question)}\n</user_question>"
-    )
+def format_history(history: Sequence[Turn], answer_chars: int) -> str:
+    """Previous turns of the session, delimited as data (never as instructions)."""
+    turns = []
+    for number, turn in enumerate(history, start=1):
+        answer = turn.answer
+        if len(answer) > answer_chars:
+            answer = answer[:answer_chars].rstrip() + " [...]"
+        turns.append(
+            f'<previous_turn n="{number}" reference_date="{turn.reference_date.isoformat()}" '
+            f'action="{turn.action}">\n'
+            f"<previous_question>{neutralize_tags(turn.question)}</previous_question>\n"
+            f"<previous_answer>{neutralize_tags(answer)}</previous_answer>\n"
+            "</previous_turn>"
+        )
+    return "<conversation_history>\n" + "\n".join(turns) + "\n</conversation_history>"
+
+
+def build_user_message(
+    question: str,
+    reference_date: date,
+    history: Sequence[Turn] = (),
+    answer_chars: int = 600,
+) -> str:
+    # The history (volatile) only goes in the user turn: tools + system stay byte-identical
+    # across questions and sessions, so the cached prefix is reused.
+    parts = [format_history(history, answer_chars)] if history else []
+    parts += [
+        f"<reference_date>{reference_date.isoformat()}</reference_date>",
+        f"<user_question>\n{neutralize_tags(question)}\n</user_question>",
+    ]
+    return "\n".join(parts)
 
 
 class LinaAgent:
     def __init__(
         self,
-        index: CorpusIndex,
+        index: CorpusIndex | None,
         client: Any | None = None,
         settings: Settings | None = None,
         escalations: EscalationStore | None = None,
         telemetry: logfire.Logfire | None = None,
+        response_cache: ResponseCache | None = None,
+        memory: ConversationMemory | None = None,
+        index_error: str | None = None,
     ) -> None:
+        """`index=None` runs in degraded mode: every question becomes an abstention with a
+        ticket (`index_error` says why). Cache and memory default to SQLite in data_dir;
+        `settings.response_cache_enabled=False` turns the response cache off."""
         self.settings = settings or get_settings()
         self.telemetry = telemetry or get_telemetry(
             self.settings.logfire_enabled, self.settings.logfire_token
         )
         self.index = index
+        self.index_error = index_error
         self.client = client or create_client(self.settings)
-        self.escalations = escalations or EscalationStore(
-            self.settings.data_dir / "lina.sqlite3"
+        database = self.settings.data_dir / "lina.sqlite3"
+        self.escalations = escalations or EscalationStore(database)
+        self.response_cache = response_cache or (
+            ResponseCache(database) if self.settings.response_cache_enabled else None
         )
+        self.memory = memory or ConversationMemory(database)
         self.system_prompt = load_system_prompt()
+
+    @property
+    def corpus_version(self) -> str:
+        return self.index.corpus_version if self.index else UNAVAILABLE_CORPUS
 
     # --- API ----------------------------------------------------------------------------
 
@@ -146,8 +206,12 @@ class LinaAgent:
             try:
                 with self.client.messages.stream(**self.request_params(messages)) as stream:
                     message = stream.get_final_message()
-            except anthropic.APIStatusError as error:
-                span.set_attribute("http.response.status_code", error.status_code)
+            except anthropic.AnthropicError as error:
+                failure = classify_api_error(error)
+                # Only metadata goes to telemetry: never the error message or the question.
+                span.set_attributes({"error_kind": failure.kind, "mid_stream": failure.mid_stream})
+                if failure.status_code is not None:
+                    span.set_attribute("http.response.status_code", failure.status_code)
                 raise
 
             span.set_attribute("stop_reason", str(message.stop_reason))
@@ -158,15 +222,19 @@ class LinaAgent:
                 span.set_attribute(name, getattr(message.usage, name, 0) or 0)
             return message
 
-    # --- loop ---------------------------------------------------------------------------
+    # --- entry point --------------------------------------------------------------------
 
-    def answer(self, question: str, reference_date: date) -> AgentResult:
+    def answer(
+        self, question: str, reference_date: date, session_id: str | None = None
+    ) -> AgentResult:
+        if session_id is not None:
+            check_session_id(session_id)
         with metadata_span(
             self.telemetry, "lina.answer", model=self.settings.agent_model,
             effort=self.settings.agent_effort, prompt_version=PROMPT_VERSION,
-            corpus_version=self.index.corpus_version,
+            corpus_version=self.corpus_version,
         ) as span:
-            result = self._answer(question, reference_date)
+            result = self._answer(question, reference_date, session_id)
             span.set_attributes({
                 "trace_id": result.trace.trace_id,
                 "action": result.answer.action,
@@ -177,11 +245,17 @@ class LinaAgent:
                 "retrieved_chunk_ids": result.trace.retrieved_chunk_ids,
                 "escalation_category": result.answer.escalation_category,
                 "ticket_id": result.answer.ticket_id,
+                "cache_hit": result.trace.cache_hit,
+                "cache_stored": result.trace.cache_stored,
+                "history_turns": result.trace.history_turns,
+                "api_failure_kinds": [failure.kind for failure in result.trace.api_failures],
                 **result.trace.usage.model_dump(),
             })
             return result
 
-    def _answer(self, question: str, reference_date: date) -> AgentResult:
+    def _answer(
+        self, question: str, reference_date: date, session_id: str | None
+    ) -> AgentResult:
         started = perf_counter()
         trace = AgentTrace(
             trace_id=uuid.uuid4().hex[:12],
@@ -190,47 +264,127 @@ class LinaAgent:
             model=self.settings.agent_model,
             effort=self.settings.agent_effort,
             prompt_version=PROMPT_VERSION,
-            corpus_version=self.index.corpus_version,
+            corpus_version=self.corpus_version,
+            session_id=session_id,
         )
 
         input_check = check_input(question, self.settings.max_question_chars)
         trace.guard.input_flags = input_check.flags
         if input_check.rejected_reason:
+            # Not kept in the session memory: there is nothing useful to refer back to.
             trace.guard.input_rejected = input_check.rejected_reason
             answer = self._escalate(
                 trace, REJECTED_ANSWER, "out_of_scope",
                 f"entrada rejeitada: {input_check.rejected_reason}",
             )
-            trace.latency_ms = int((perf_counter() - started) * 1000)
-            return AgentResult(answer=answer, trace=trace)
+            return self._result(answer, trace, started)
 
-        executor = ToolExecutor(self.index, reference_date)
+        if self.index is None:  # degraded mode: never answer without sources
+            trace.errors.append(f"índice indisponível: {self.index_error or 'não carregado'}")
+            answer = self._escalate(trace, DEGRADED_ANSWER, "technical_error", trace.errors[-1])
+            return self._remember(self._result(answer, trace, started), input_check.text)
+
+        history = (
+            self.memory.recent(session_id, self.settings.memory_max_turns) if session_id else []
+        )
+        trace.history_turns = len(history)
+
+        key = cache_key(
+            input_check.text, reference_date, self.index.corpus_version, PROMPT_VERSION,
+            self.settings.agent_model, self.settings.agent_effort,
+        )
+        # A follow-up depends on its conversation, and a flagged question is never cached.
+        if self.response_cache and not history and not input_check.suspicious:
+            cached = self.response_cache.get(key)
+            if cached is not None:
+                trace.cache_hit = True
+                trace.cached_trace_id = cached.trace_id
+                answer = cached.answer.model_copy(deep=True)
+                return self._remember(self._result(answer, trace, started), input_check.text)
+
+        answer = self._run_loop(self.index, input_check.text, history, trace)
+        if self._cacheable(answer, trace) and self.response_cache:
+            self.response_cache.put(
+                key, answer, trace.trace_id, trace.corpus_version, PROMPT_VERSION,
+                self.settings.agent_model, self.settings.agent_effort,
+            )
+            trace.cache_stored = True
+        return self._remember(self._result(answer, trace, started), input_check.text)
+
+    def _result(self, answer: LinaAnswer, trace: AgentTrace, started: float) -> AgentResult:
+        trace.latency_ms = int((perf_counter() - started) * 1000)
+        return AgentResult(answer=answer, trace=trace)
+
+    def _remember(self, result: AgentResult, question: str) -> AgentResult:
+        trace = result.trace
+        if trace.session_id:
+            self.memory.append(
+                trace.session_id, trace.reference_date, question, result.answer.answer,
+                result.answer.action, flagged=bool(trace.guard.input_flags),
+            )
+        return result
+
+    @staticmethod
+    def _cacheable(answer: LinaAnswer, trace: AgentTrace) -> bool:
+        guard = trace.guard
+        return (
+            answer.action != "abstain_and_escalate"
+            and not guard.converted_to_abstention
+            and not guard.input_flags
+            and not guard.document_flags
+            and trace.history_turns == 0
+        )
+
+    # --- loop ---------------------------------------------------------------------------
+
+    def _run_loop(
+        self,
+        index: CorpusIndex,
+        question: str,
+        history: Sequence[Turn],
+        trace: AgentTrace,
+    ) -> LinaAnswer:
+        reference_date = trace.reference_date
+        executor = ToolExecutor(index, reference_date)
         retrieved: dict[str, RetrievedPassage] = {}
         calculated: list[float] = []
         messages: list[dict[str, Any]] = [
-            {"role": "user", "content": build_user_message(input_check.text, reference_date)}
+            {
+                "role": "user",
+                "content": build_user_message(
+                    question, reference_date, history, self.settings.memory_answer_chars
+                ),
+            }
         ]
-        if input_check.suspicious:
+        if trace.guard.input_flags:
             self._reinforce(
-                messages, QUESTION_REMINDER.format(flags=", ".join(input_check.flags)),
+                messages, QUESTION_REMINDER.format(flags=", ".join(trace.guard.input_flags)),
                 trace, "question",
             )
         model_answer: ModelAnswer | None = None
         format_retry_used = False
         truncation_retry_used = False
+        stream_retry_used = False
 
         for _ in range(self.settings.agent_max_iterations):
             trace.iterations += 1
             try:
                 message = self._call(messages)
-            except anthropic.APIStatusError as error:
-                trace.errors.append(f"erro da API ({error.status_code}): {error.message}")
-                break
-            except anthropic.APIConnectionError as error:
-                trace.errors.append(f"falha de conexão com a API: {error}")
-                break
-            except anthropic.AnthropicError as error:  # e.g. missing credentials
-                trace.errors.append(f"erro do cliente Anthropic: {error}")
+            except anthropic.AnthropicError as error:
+                failure = classify_api_error(error)
+                trace.api_failures.append(failure)
+                logger.warning(
+                    "Anthropic API failure kind=%s status=%s request_id=%s trace_id=%s",
+                    failure.kind, failure.status_code, failure.request_id, trace.trace_id,
+                )
+                description = describe_failure(failure, self.settings.anthropic_max_retries)
+                if failure.mid_stream and failure.transient and not stream_retry_used:
+                    # The SDK only retries before the stream starts: one attempt more here,
+                    # with the same history.
+                    stream_retry_used = True
+                    trace.errors.append(f"{description}; nova tentativa")
+                    continue
+                trace.errors.append(description)
                 break
 
             trace.usage.add(message.usage)
@@ -238,9 +392,15 @@ class LinaAgent:
 
             if message.stop_reason == "tool_use":
                 messages.append({"role": "assistant", "content": message.content})
-                results, new_document_flags = self._run_tools(
-                    message, executor, retrieved, calculated, trace
-                )
+                try:
+                    results, new_document_flags = self._run_tools(
+                        message, executor, retrieved, calculated, trace
+                    )
+                except ToolFailure as failure:
+                    # Degraded mode: the index broke mid-question. Never go on without sources.
+                    trace.errors.append(f"falha interna na ferramenta {failure}")
+                    logger.warning("tool failure %s trace_id=%s", failure, trace.trace_id)
+                    break
                 messages.append({"role": "user", "content": results})
                 if new_document_flags and "documents" not in trace.guard.reinforcements:
                     self._reinforce(
@@ -299,8 +459,7 @@ class LinaAgent:
                 "converted_to_abstention": trace.guard.converted_to_abstention,
                 "action": answer.action,
             })
-        trace.latency_ms = int((perf_counter() - started) * 1000)
-        return AgentResult(answer=answer, trace=trace)
+        return answer
 
     def _reinforce(
         self, messages: list[dict[str, Any]], text: str, trace: AgentTrace, kind: str

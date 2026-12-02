@@ -36,7 +36,7 @@ Testes em `backend/tests/test_guards.py` e `backend/tests/test_agent_guards_loop
 
 Detector de sinais, medido só no **dev**: 2 de 2 perguntas de `user_injection` sinalizadas; 0 falsos positivos nas outras 90 perguntas; as 2 instruções sintéticas do cenário `adversarial` sinalizadas; nenhuma linha do corpus oficial sinalizada.
 
-Guard de saída aplicado às respostas esperadas do dev, usando as fontes esperadas como citação: 0 de 84 respostas corretas reprovadas. Isso supõe que os totais venham de `calculate`, como o prompt v4 exige; antes desse ajuste eram 4 de 84.
+Guard de saída aplicado às respostas esperadas do dev, usando as fontes esperadas como citação: 0 de 84 respostas corretas reprovadas. Isso supõe que os totais venham de `calculate`, como o prompt exige desde a v4; antes desse ajuste eram 4 de 84.
 
 ### Limites observados
 

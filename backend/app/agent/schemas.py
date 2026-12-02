@@ -129,6 +129,27 @@ class GuardReport(BaseModel):
     converted_to_abstention: bool = False
 
 
+ApiFailureKind = Literal[
+    "rate_limit", "overloaded", "server_error", "timeout", "connection", "bad_request",
+    "authentication", "permission", "not_found", "request_too_large", "client_error",
+    "credentials", "other",
+]
+
+
+class ApiFailure(BaseModel):
+    """One failed call to the Anthropic API, classified by the typed SDK exception."""
+
+    kind: ApiFailureKind
+    status_code: int | None = None
+    error_type: str | None = None  # "error.type" from the body, e.g. "overloaded_error"
+    request_id: str | None = None
+    transient: bool = False  # worth trying again (429, 5xx/529, timeout, connection)
+    # Raised by an "error" event after HTTP 200: the SDK retries only before the stream starts,
+    # so these get one extra attempt from the loop.
+    mid_stream: bool = False
+    detail: str = ""
+
+
 class AgentTrace(BaseModel):
     trace_id: str
     question: str
@@ -137,6 +158,11 @@ class AgentTrace(BaseModel):
     effort: str
     prompt_version: str
     corpus_version: str
+    session_id: str | None = None
+    history_turns: int = 0  # previous turns of the session sent to the model
+    cache_hit: bool = False  # answer served from the response cache (no model call)
+    cached_trace_id: str | None = None  # trace that produced the cached answer
+    cache_stored: bool = False  # this answer was written to the response cache
     iterations: int = 0
     stop_reasons: list[str] = Field(default_factory=list)
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)
@@ -144,6 +170,7 @@ class AgentTrace(BaseModel):
     usage: TokenUsage = Field(default_factory=TokenUsage)
     model_answer: ModelAnswer | None = None
     guard: GuardReport = Field(default_factory=GuardReport)
+    api_failures: list[ApiFailure] = Field(default_factory=list)
     errors: list[str] = Field(default_factory=list)
     latency_ms: int = 0
 

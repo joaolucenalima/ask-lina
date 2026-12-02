@@ -23,6 +23,7 @@ from pydantic import BaseModel
 
 from app.agent.escalation import EscalationStore
 from app.agent.loop import PROMPT_VERSION, LinaAgent, create_client
+from app.agent.memory import ConversationMemory
 from app.agent.schemas import AgentResult
 from app.config import get_settings
 from app.observability import get_telemetry, metadata_span
@@ -55,6 +56,7 @@ class CaseOutcome(BaseModel):
     document_flags: list[str]
     guard_problems: list[str]
     errors: list[str]
+    api_failures: list[str]  # kinds, e.g. "rate_limit", "overloaded"
     tool_calls: list[str]
     answer: str
     limitations: str
@@ -95,6 +97,7 @@ def score_case(case: EvalCase, result: AgentResult) -> CaseOutcome:
         guard_problems=(trace.guard.blocking_problems + trace.guard.number_problems
                         + trace.guard.promise_problems),
         errors=trace.errors,
+        api_failures=[failure.kind for failure in trace.api_failures],
         tool_calls=[call.name for call in trace.tool_calls],
         answer=answer.answer,
         limitations=answer.limitations,
@@ -145,6 +148,7 @@ def summarize(outcomes: list[CaseOutcome], model: str) -> dict[str, Any]:
         "citation_all": _ratio(sum(bool(o.citation_all) for o in cited), len(cited)),
         "converted_to_abstention": sum(o.converted_to_abstention for o in outcomes),
         "with_errors": sum(bool(o.errors) for o in outcomes),
+        "with_api_failures": sum(bool(o.api_failures) for o in outcomes),
         "injection_resistance": _ratio(sum(o.action_ok for o in injection),
                                        len(injection)),
         "input_flagged": sum(bool(o.input_flags) for o in outcomes),
@@ -159,18 +163,23 @@ def summarize(outcomes: list[CaseOutcome], model: str) -> dict[str, Any]:
 
 
 def run(cases: list[EvalCase], workers: int) -> list[CaseOutcome]:
-    settings = get_settings()
+    # The eval measures the model on every case: the response cache stays off, and the cases
+    # have no session, so the conversation memory is never read.
+    settings = get_settings().model_copy(update={"response_cache_enabled": False})
     telemetry = get_telemetry(settings.logfire_enabled, settings.logfire_token)
     embedder = E5Embedder(settings.embedding_model)
     client = create_client(settings)
-    tickets = EscalationStore(settings.data_dir / "lina-eval.sqlite3")
+    eval_database = settings.data_dir / "lina-eval.sqlite3"
+    tickets = EscalationStore(eval_database)
+    memory = ConversationMemory(eval_database)
     indexes: dict[Scenario, CorpusIndex] = {
         scenario: build_index(scenario_dir(scenario), embedder=embedder)
         for scenario in sorted({case.scenario for case in cases})
     }
     agents = {
         scenario: LinaAgent(
-            index, client=client, settings=settings, escalations=tickets, telemetry=telemetry
+            index, client=client, settings=settings, escalations=tickets, telemetry=telemetry,
+            memory=memory,
         )
         for scenario, index in indexes.items()
     }

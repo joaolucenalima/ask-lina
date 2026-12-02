@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
+from app.agent.errors import ToolFailure
 from app.retrieval.hybrid import RetrievedPassage
 from app.retrieval.index import CorpusIndex
 
@@ -113,7 +114,8 @@ class ToolOutcome:
 
 def neutralize_tags(text: str) -> str:
     """Stop retrieved text from closing or opening our own delimiter tags."""
-    return re.sub(r"</?\s*(retrieved_document|user_question|reference_date|guard_notice)",
+    return re.sub(r"</?\s*(retrieved_document|user_question|reference_date|guard_notice|"
+                  r"conversation_history|previous_turn|previous_question|previous_answer)",
                   lambda match: match.group(0).replace("<", "‹"), text, flags=re.IGNORECASE)
 
 
@@ -181,6 +183,8 @@ def safe_eval(expression: str) -> float | int:
         raise ToolInputError("divisão por zero") from error
     except TypeError as error:
         raise ToolInputError(f"uso inválido de função: {error}") from error
+    except (OverflowError, ValueError) as error:
+        raise ToolInputError("resultado fora do intervalo") from error
     if isinstance(result, float):
         return int(result) if result.is_integer() else round(result, 6)
     return result
@@ -209,8 +213,10 @@ class ToolExecutor:
             return ToolOutcome(f"Ferramenta desconhecida: {name}", is_error=True)
         try:
             return handler(tool_input)
-        except ToolInputError as error:
+        except ToolInputError as error:  # the model can fix its input: tell it
             return ToolOutcome(f"Erro: {error}", is_error=True)
+        except Exception as error:  # index or code failure: fail closed (degraded mode)
+            raise ToolFailure(name, error) from error
 
     def _require_str(self, tool_input: dict[str, Any], key: str) -> str:
         value = tool_input.get(key)

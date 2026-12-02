@@ -39,8 +39,18 @@ class Settings(BaseSettings):
     agent_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     agent_max_tokens: int = 16000
     agent_max_iterations: int = 6
+    # Per-request timeout (each SDK attempt); the SDK retries 408/409/429/5xx and connection
+    # errors up to anthropic_max_retries times with backoff, honoring retry-after.
     anthropic_timeout_seconds: float = 60.0
+    anthropic_connect_timeout_seconds: float = 10.0
     anthropic_max_retries: int = 3
+
+    # Robustness, cache and memory (phase 6)
+    # Answers approved by the output guard, keyed by question + date + corpus/prompt/model/effort.
+    response_cache_enabled: bool = True
+    # Short conversation memory per session_id: only to resolve references, never a rule source.
+    memory_max_turns: int = 3
+    memory_answer_chars: int = 600
 
     # Guardrails (phase 5)
     max_question_chars: int = 2000
