@@ -52,6 +52,14 @@ from app.agent.schemas import (
 from app.agent.tools import TOOL_DEFINITIONS, ToolExecutor, neutralize_tags
 from app.config import Settings, get_settings
 from app.observability import get_telemetry, metadata_span
+from app.observability.tracing import (
+    TraceRecorder,
+    TraceStore,
+    git_revision,
+    null_recorder,
+    redact,
+    redact_values,
+)
 from app.retrieval.hybrid import RetrievedPassage
 from app.retrieval.index import CorpusIndex
 
@@ -155,10 +163,13 @@ class LinaAgent:
         response_cache: ResponseCache | None = None,
         memory: ConversationMemory | None = None,
         index_error: str | None = None,
+        traces: TraceStore | None = None,
+        origin: str = "app",
     ) -> None:
         """`index=None` runs in degraded mode: every question becomes an abstention with a
         ticket (`index_error` says why). Cache and memory default to SQLite in data_dir;
-        `settings.response_cache_enabled=False` turns the response cache off."""
+        `settings.response_cache_enabled=False` turns the response cache off. Traces go to
+        daily JSONL files (`settings.trace_enabled`); `origin` tags them (cli, eval, api...)."""
         self.settings = settings or get_settings()
         self.telemetry = telemetry or get_telemetry(
             self.settings.logfire_enabled, self.settings.logfire_token
@@ -172,7 +183,15 @@ class LinaAgent:
             ResponseCache(database) if self.settings.response_cache_enabled else None
         )
         self.memory = memory or ConversationMemory(database)
+        self.traces = traces or (
+            TraceStore(self.settings.resolved_trace_dir, self.settings.trace_retention_days)
+            if self.settings.trace_enabled else None
+        )
+        self.origin = origin
         self.system_prompt = load_system_prompt()
+
+    def _recorder(self, trace_id: str) -> TraceRecorder:
+        return self.traces.recorder(trace_id) if self.traces else null_recorder(trace_id)
 
     @property
     def corpus_version(self) -> str:
@@ -267,9 +286,28 @@ class LinaAgent:
             corpus_version=self.corpus_version,
             session_id=session_id,
         )
+        rec = self._recorder(trace.trace_id)
+        revision = git_revision()
+        rec.emit(
+            "trace.start",
+            origin=self.origin,
+            question=redact(question),
+            reference_date=reference_date.isoformat(),
+            session_id=session_id,
+            model=trace.model,
+            effort=trace.effort,
+            prompt_version=PROMPT_VERSION,
+            corpus_version=trace.corpus_version,
+            git_commit=self.settings.git_commit or revision.commit,
+            git_dirty=None if self.settings.git_commit else revision.dirty,
+        )
 
         input_check = check_input(question, self.settings.max_question_chars)
         trace.guard.input_flags = input_check.flags
+        rec.emit(
+            "input.guard", flags=input_check.flags, rejected=input_check.rejected_reason,
+            normalized_chars=len(input_check.text),
+        )
         if input_check.rejected_reason:
             # Not kept in the session memory: there is nothing useful to refer back to.
             trace.guard.input_rejected = input_check.rejected_reason
@@ -277,42 +315,78 @@ class LinaAgent:
                 trace, REJECTED_ANSWER, "out_of_scope",
                 f"entrada rejeitada: {input_check.rejected_reason}",
             )
-            return self._result(answer, trace, started)
+            return self._result(answer, trace, started, rec)
 
         if self.index is None:  # degraded mode: never answer without sources
             trace.errors.append(f"índice indisponível: {self.index_error or 'não carregado'}")
+            rec.emit("index.unavailable", error=self.index_error)
             answer = self._escalate(trace, DEGRADED_ANSWER, "technical_error", trace.errors[-1])
-            return self._remember(self._result(answer, trace, started), input_check.text)
+            return self._remember(self._result(answer, trace, started, rec), input_check.text)
 
         history = (
             self.memory.recent(session_id, self.settings.memory_max_turns) if session_id else []
         )
         trace.history_turns = len(history)
+        if session_id:
+            rec.emit("memory.history", turns=len(history))
 
         key = cache_key(
             input_check.text, reference_date, self.index.corpus_version, PROMPT_VERSION,
             self.settings.agent_model, self.settings.agent_effort,
         )
         # A follow-up depends on its conversation, and a flagged question is never cached.
-        if self.response_cache and not history and not input_check.suspicious:
+        skip_reason = (
+            "disabled" if not self.response_cache
+            else "history" if history
+            else "input_flags" if input_check.suspicious
+            else None
+        )
+        if skip_reason or self.response_cache is None:
+            rec.emit("cache.lookup", status="skipped", reason=skip_reason)
+        else:
             cached = self.response_cache.get(key)
+            rec.emit(
+                "cache.lookup", status="hit" if cached else "miss",
+                cached_trace_id=cached.trace_id if cached else None,
+            )
             if cached is not None:
                 trace.cache_hit = True
                 trace.cached_trace_id = cached.trace_id
                 answer = cached.answer.model_copy(deep=True)
-                return self._remember(self._result(answer, trace, started), input_check.text)
+                return self._remember(
+                    self._result(answer, trace, started, rec), input_check.text
+                )
 
-        answer = self._run_loop(self.index, input_check.text, history, trace)
+        answer = self._run_loop(self.index, input_check.text, history, trace, rec)
         if self._cacheable(answer, trace) and self.response_cache:
             self.response_cache.put(
                 key, answer, trace.trace_id, trace.corpus_version, PROMPT_VERSION,
                 self.settings.agent_model, self.settings.agent_effort,
             )
             trace.cache_stored = True
-        return self._remember(self._result(answer, trace, started), input_check.text)
+            rec.emit("cache.store")
+        return self._remember(self._result(answer, trace, started, rec), input_check.text)
 
-    def _result(self, answer: LinaAnswer, trace: AgentTrace, started: float) -> AgentResult:
+    def _result(
+        self, answer: LinaAnswer, trace: AgentTrace, started: float, rec: TraceRecorder
+    ) -> AgentResult:
         trace.latency_ms = int((perf_counter() - started) * 1000)
+        rec.emit(
+            "answer.final",
+            action=answer.action,
+            answer=redact(answer.answer),
+            citations=[citation.chunk_id for citation in answer.citations],
+            limitations=redact(answer.limitations),
+            ticket_id=answer.ticket_id,
+            escalation_category=answer.escalation_category,
+            escalation_reason=redact(answer.escalation_reason or "") or None,
+            cache_hit=trace.cache_hit,
+            cached_trace_id=trace.cached_trace_id,
+            iterations=trace.iterations,
+            latency_ms=trace.latency_ms,
+            usage=trace.usage.model_dump(),
+            errors=trace.errors,
+        )
         return AgentResult(answer=answer, trace=trace)
 
     def _remember(self, result: AgentResult, question: str) -> AgentResult:
@@ -343,6 +417,7 @@ class LinaAgent:
         question: str,
         history: Sequence[Turn],
         trace: AgentTrace,
+        rec: TraceRecorder,
     ) -> LinaAnswer:
         reference_date = trace.reference_date
         executor = ToolExecutor(index, reference_date)
@@ -359,7 +434,7 @@ class LinaAgent:
         if trace.guard.input_flags:
             self._reinforce(
                 messages, QUESTION_REMINDER.format(flags=", ".join(trace.guard.input_flags)),
-                trace, "question",
+                trace, "question", rec,
             )
         model_answer: ModelAnswer | None = None
         format_retry_used = False
@@ -368,17 +443,24 @@ class LinaAgent:
 
         for _ in range(self.settings.agent_max_iterations):
             trace.iterations += 1
+            call_started = perf_counter()
             try:
                 message = self._call(messages)
             except anthropic.AnthropicError as error:
                 failure = classify_api_error(error)
                 trace.api_failures.append(failure)
+                retry = failure.mid_stream and failure.transient and not stream_retry_used
+                rec.emit(
+                    "model.error", iteration=trace.iterations,
+                    latency_ms=int((perf_counter() - call_started) * 1000),
+                    retry=retry, **failure.model_dump(exclude={"detail"}),
+                )
                 logger.warning(
                     "Anthropic API failure kind=%s status=%s request_id=%s trace_id=%s",
                     failure.kind, failure.status_code, failure.request_id, trace.trace_id,
                 )
                 description = describe_failure(failure, self.settings.anthropic_max_retries)
-                if failure.mid_stream and failure.transient and not stream_retry_used:
+                if retry:
                     # The SDK only retries before the stream starts: one attempt more here,
                     # with the same history.
                     stream_retry_used = True
@@ -389,23 +471,43 @@ class LinaAgent:
 
             trace.usage.add(message.usage)
             trace.stop_reasons.append(str(message.stop_reason))
+            rec.emit(
+                "model.call",
+                iteration=trace.iterations,
+                model=self.settings.agent_model,
+                effort=self.settings.agent_effort,
+                stop_reason=str(message.stop_reason),
+                latency_ms=int((perf_counter() - call_started) * 1000),
+                request_id=getattr(message, "_request_id", None),
+                usage={
+                    name: getattr(message.usage, name, 0) or 0
+                    for name in (
+                        "input_tokens", "output_tokens", "cache_read_input_tokens",
+                        "cache_creation_input_tokens",
+                    )
+                },
+            )
 
             if message.stop_reason == "tool_use":
                 messages.append({"role": "assistant", "content": message.content})
                 try:
                     results, new_document_flags = self._run_tools(
-                        message, executor, retrieved, calculated, trace
+                        message, executor, retrieved, calculated, trace, rec
                     )
                 except ToolFailure as failure:
                     # Degraded mode: the index broke mid-question. Never go on without sources.
                     trace.errors.append(f"falha interna na ferramenta {failure}")
+                    rec.emit(
+                        "tool.failure", tool=failure.tool_name,
+                        error_type=type(failure.cause).__name__,
+                    )
                     logger.warning("tool failure %s trace_id=%s", failure, trace.trace_id)
                     break
                 messages.append({"role": "user", "content": results})
                 if new_document_flags and "documents" not in trace.guard.reinforcements:
                     self._reinforce(
                         messages, DOCUMENT_REMINDER.format(flags=", ".join(new_document_flags)),
-                        trace, "documents",
+                        trace, "documents", rec,
                     )
                 continue
 
@@ -420,6 +522,7 @@ class LinaAgent:
                         break
                     format_retry_used = True
                     trace.errors.append("resposta fora do formato JSON; nova tentativa")
+                    rec.emit("loop.retry", reason="invalid_format")
                     messages.append({"role": "assistant", "content": message.content})
                     messages.append(
                         {
@@ -434,6 +537,7 @@ class LinaAgent:
             if message.stop_reason == "max_tokens" and not truncation_retry_used:
                 truncation_retry_used = True  # discard the truncated turn and ask again once
                 trace.errors.append("resposta truncada por max_tokens; nova tentativa")
+                rec.emit("loop.retry", reason="max_tokens")
                 continue
 
             if message.stop_reason == "refusal":
@@ -459,10 +563,32 @@ class LinaAgent:
                 "converted_to_abstention": trace.guard.converted_to_abstention,
                 "action": answer.action,
             })
+        guard = trace.guard
+        rec.emit(
+            "output.guard",
+            verdict=(
+                "no_model_answer" if model_answer is None
+                else "converted" if guard.converted_to_abstention
+                else "model_abstained" if model_answer.action == "abstain_and_escalate"
+                else "approved"
+            ),
+            model_action=model_answer.action if model_answer else None,
+            model_answer=redact(model_answer.answer) if model_answer else None,
+            model_citations=(
+                [citation.chunk_id for citation in model_answer.citations] if model_answer else []
+            ),
+            valid_citations=guard.valid_citations,
+            dropped_citations=guard.dropped_citations,
+            blocking_problems=guard.blocking_problems,
+            number_problems=guard.number_problems,
+            promise_problems=guard.promise_problems,
+            document_flags=guard.document_flags,
+        )
         return answer
 
     def _reinforce(
-        self, messages: list[dict[str, Any]], text: str, trace: AgentTrace, kind: str
+        self, messages: list[dict[str, Any]], text: str, trace: AgentTrace, kind: str,
+        rec: TraceRecorder,
     ) -> None:
         """Add an operator reminder after the last user turn (never removed later)."""
         if self.settings.guard_reinforcement_channel == "system":
@@ -475,6 +601,9 @@ class LinaAgent:
             else:
                 last["content"] = [*last["content"], {"type": "text", "text": notice}]
         trace.guard.reinforcements.append(kind)
+        rec.emit(
+            "guard.reinforcement", kind=kind, channel=self.settings.guard_reinforcement_channel
+        )
 
     def _run_tools(
         self,
@@ -483,6 +612,7 @@ class LinaAgent:
         retrieved: dict[str, RetrievedPassage],
         calculated: list[float],
         trace: AgentTrace,
+        rec: TraceRecorder,
     ) -> tuple[list[dict[str, Any]], list[str]]:
         """Run every tool_use block and return all results in one user message, plus the
         injection flags found in passages not seen before."""
@@ -498,11 +628,13 @@ class LinaAgent:
                     tool["name"] for tool in TOOL_DEFINITIONS
                 } else "unknown",
             ) as span:
+                tool_started = perf_counter()
                 outcome = executor.execute(block.name, tool_input)
                 span.set_attributes({
                     "is_error": outcome.is_error,
                     "result_chunk_ids": [passage.chunk_id for passage in outcome.passages],
                 })
+            new_chunk_flags: list[str] = []
             for passage in outcome.passages:
                 # An effective copy wins over a history copy of the same chunk.
                 if passage.chunk_id not in retrieved or passage.is_effective:
@@ -514,9 +646,30 @@ class LinaAgent:
                         trace.guard.document_flags.append(
                             f"{passage.chunk_id}: {', '.join(flags)}"
                         )
+                        new_chunk_flags.append(trace.guard.document_flags[-1])
                         new_flags += [flag for flag in flags if flag not in new_flags]
+            result_value = None
             if block.name == "calculate" and not outcome.is_error:
-                calculated.append(float(json.loads(outcome.content)["result"]))
+                result_value = float(json.loads(outcome.content)["result"])
+                calculated.append(result_value)
+            rec.emit(
+                "tool.call",
+                tool=block.name,
+                tool_use_id=block.id,
+                input=redact_values(tool_input),
+                is_error=outcome.is_error,
+                error=outcome.content[:500] if outcome.is_error else None,
+                latency_ms=int((perf_counter() - tool_started) * 1000),
+                passages=[
+                    {
+                        "rank": rank, "chunk_id": passage.chunk_id, "status": passage.status,
+                        "score": passage.score,
+                    }
+                    for rank, passage in enumerate(outcome.passages, start=1)
+                ],
+                document_flags=new_chunk_flags,
+                result=result_value,
+            )
             trace.tool_calls.append(
                 ToolCallRecord(
                     name=block.name,

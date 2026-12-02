@@ -69,3 +69,13 @@ A execução real continua pendente desde a fase 4. O avaliador agora reporta a 
 **Cache de prompt.** O prefixo (tools + system) tem cerca de 1.900 tokens estimados, acima do mínimo de 512 do Haiku 5.5. Um teste offline garante que ele é idêntico entre perguntas, datas e sessões e que o system não contém datas. A confirmação real (`cache_read_input_tokens > 0`) continua no teste live.
 
 A execução com a API segue pendente desde a fase 4. Os testes live passaram de 3 para 5, com os novos casos de cache de respostas e de pergunta de acompanhamento na mesma sessão, e o eval passou a registrar os tipos de falha da API por caso.
+
+## 011 — Tracing em JSONL (fase 7)
+
+**Formato.** Cada pergunta gera uma sequência de eventos (`trace.start` … `answer.final`) gravada linha a linha em arquivos JSONL diários e append-only. Um banco ou um arquivo por trace também serviriam, mas o JSONL diário se lê com `tail`/`grep`, aguenta várias threads com um lock simples e se apaga por dia com a retenção (30 dias). Os eventos são gravados conforme acontecem, e não no fim, para que uma pergunta travada ou um processo derrubado ainda deixe rastro. A busca por `trace_id` varre os arquivos do mais novo para o mais antigo; para o volume local, isso basta, e um índice pode vir depois, se a API precisar.
+
+**O que entra.** Os metadados fixos (`CORPUS_VERSION`, `PROMPT_VERSION`, modelo, effort, commit git) ficam no primeiro evento. Cada chamada ao modelo tem uso de tokens com cache, latência, `stop_reason` e `request_id`; cada tool tem os trechos com rank, status e score; o guard de saída registra o veredito e a resposta original do modelo quando ela foi convertida em abstenção. Isso separa as duas falhas que a fase 8 precisa distinguir: trecho não encontrado (o `tool.call` não traz o item esperado) e trecho encontrado, mas resposta não sustentada (o `output.guard` ou o judge reprovam).
+
+**Privacidade.** O texto livre passa por uma máscara de e-mail, CPF, CNPJ e telefone antes de ir ao disco, e os trechos da base entram só por identificador. A máscara é heurística: um dado pessoal em formato incomum pode passar. Por isso o Logfire continua recebendo só metadados, e o trace local fica fora do git (`.data/`). A mensagem de erro da API nunca é gravada (só o tipo, o status e o `request_id`), porque o corpo pode repetir trechos do pedido.
+
+**Endpoint antecipado.** O `GET /api/traces/{trace_id}` pedia o esqueleto do FastAPI, que era da fase 9. Foi criado só com `create_app`, `/health` e a rota de traces; a fase 9 acrescenta o chat, os documentos, os encaminhamentos, CORS e rate limit. O módulo `app/observability.py` virou o pacote `app/observability/`, como previa a estrutura do CLAUDE.md, sem mudar as importações existentes.

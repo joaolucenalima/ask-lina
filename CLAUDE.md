@@ -231,10 +231,13 @@ Defesa em camadas (referências OWASP LLM01 e o cheat sheet), **sem prometer imu
 
 ## 10. Tracing e observabilidade (Fase 7)
 
-- `trace_id` por requisição; um registro JSONL por evento: entrada, flags do input guard, consultas e trechos retornados (com scores), cada chamada ao modelo (`model`, `effort`, `usage` incl. cache read/write, latência, `stop_reason`), tool calls e resultados, veredito do output guard, ação final, ticket.
-- Metadados fixos: `CORPUS_VERSION`, `PROMPT_VERSION`, modelo, commit git.
-- `GET /api/traces/{trace_id}` + aba "Debug" no frontend. OpenTelemetry é opcional, para depois.
-- Logs sem segredos e sem dados pessoais.
+**Estado: concluída e testada com cliente falso (`tests/test_tracing.py`).** Arquivos: `app/observability/tracing.py` (o antigo `app/observability.py` virou o pacote `app/observability/`, com o Logfire no `__init__`), eventos emitidos em `app/agent/loop.py`, `app/api/main.py` e `routes.py` (esqueleto da Fase 9). A aba "Debug" do frontend fica para a Fase 10.
+
+- **Arquivos**: `TraceStore` grava JSONL diário e append-only em `<data_dir>/traces/traces-AAAA-MM-DD.jsonl` (`LINA_TRACE_DIR` muda a pasta), com lock para as threads do eval. Cada linha: `trace_id`, `seq`, `ts` (UTC), `elapsed_ms` desde o início do trace, `event`, `data`. Retenção de 30 dias (`LINA_TRACE_RETENTION_DAYS`; 0 guarda tudo), aplicada ao abrir o store. `LINA_TRACE_ENABLED=false` desliga.
+- **Eventos, em ordem**: `trace.start` (metadados fixos: `origin` (`app`/`cli`/`eval`), pergunta mascarada, `reference_date`, `session_id`, modelo, effort, `PROMPT_VERSION`, `CORPUS_VERSION`, `git_commit` e `git_dirty`; `LINA_GIT_COMMIT` substitui o git) → `input.guard` (flags, rejeição) → `index.unavailable` (modo degradado) → `memory.history` (turnos enviados) → `cache.lookup` (`hit`/`miss`/`skipped` + motivo) → por iteração `model.call` (modelo, effort, `stop_reason`, latência, `request_id`, `usage` com cache read/write) ou `model.error` (tipo, status, `error.type`, `request_id`, se terá nova tentativa; nunca a mensagem do erro) → `guard.reinforcement` → `tool.call` (tool, entrada mascarada, erro, latência, trechos com `rank`, `chunk_id`, `status` e `score`, sinais de injeção novos, resultado de `calculate`) / `tool.failure` → `loop.retry` (formato ou `max_tokens`) → `output.guard` (veredito `approved`/`converted`/`model_abstained`/`no_model_answer`, ação e citações do modelo, problemas) → `cache.store` → `answer.final` (ação, resposta mascarada, citações, ticket, categoria, `cache_hit`, iterações, latência, tokens, erros).
+- **Privacidade**: nenhum segredo entra no trace (teste confere a chave). Texto livre (pergunta, entradas das tools, respostas, motivo do encaminhamento) passa por `redact`, que mascara e-mail, CNPJ, CPF e telefone e corta acima de 4.000 caracteres; trechos recuperados entram só por `chunk_id`, status e score. A máscara é heurística (melhor esforço). O Logfire continua exportando só metadados.
+- **Consulta**: `GET /api/traces/{trace_id}` (404 se não existir, 422 se o id não tiver 12 hex) e `GET /health`, em `uv run uvicorn app.api.main:app --reload`. No terminal: `uv run python -m app.observability.tracing --last 10` lista e `... tracing <trace_id> [--json]` mostra os eventos. A CLI da Lina imprime esse comando ao final; o relatório do eval grava `trace_dir`, e cada caso tem o seu `trace_id`.
+- O `AgentTrace` (resumo em memória, `--json` da CLI e relatório do eval) continua existindo; o JSONL guarda a sequência de eventos.
 
 ## 11. Evals e LLM-as-judge (Fase 8)
 
@@ -282,7 +285,7 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 - [x] **Fase 4 — Core**: schemas, tools, system prompt (v3; v4 na Fase 5; v5 na Fase 6), loop, CLI e eval inicial de ação e citação, com código e testes usando cliente falso. **Pendente**: rodar `pytest -m live` e `evals.run_eval --split dev` com a chave da API (custo estimado < US$ 0,50) e registrar os números aqui e em `docs/decisions.md`.
 - [x] **Fase 5 — Guardrails**: input guard, reforço do operador, output guard (citações, números, promessas), cenário adversarial e testes de injeção, com cliente falso. **Pendente**: medir com a API junto com a Fase 4.
 - [x] **Fase 6 — Robustez**: classificação de erros do SDK + nova tentativa para erro no meio do stream, modo degradado, prefixo de cache verificado, cache de respostas e memória de sessão, com cliente falso. **Pendente**: medir com a API junto com as fases 4 e 5.
-- [ ] **Fase 7 — Tracing**: JSONL + endpoint de trace.
+- [x] **Fase 7 — Tracing**: JSONL diário por evento (com máscara de dados pessoais e retenção), `GET /api/traces/{trace_id}` + `/health` e visualizador no terminal, com cliente falso.
 - [ ] **Fase 8 — Evals completos**: judge calibrado, relatório por categoria, comparação de effort.
 - [ ] **Fase 9 — API**: FastAPI + SSE + testes de integração.
 - [ ] **Fase 10 — Frontend**: chat React com citações e streaming.
@@ -304,7 +307,8 @@ uv run --project backend python -m evals.dataset   # (na raiz) checar dataset e 
 uv run --project backend python -m evals.retrieval_eval --split dev [--mode hybrid|bm25|dense] [--k 5] [--no-save]   # (na raiz)
 uv run python -m app.cli "pergunta" --date 2026-10-28 [--scenario adversarial] [--session demo] [--no-cache] [--json]   # requer ANTHROPIC_API_KEY em backend/.env
 uv run --project backend python -m evals.run_eval --split dev [--ids Q01,Q19] [--effort low] [--workers 4]   # (na raiz) chama a API
-uv run uvicorn app.api.main:app --reload      # API
+uv run python -m app.observability.tracing [--last 10] [<trace_id> --json]   # traces JSONL
+uv run uvicorn app.api.main:app --reload      # API (fase 7: /health e /api/traces/{trace_id})
 cd frontend && npm install && npm run dev     # UI
 ```
 

@@ -179,7 +179,7 @@ def run(cases: list[EvalCase], workers: int) -> list[CaseOutcome]:
     agents = {
         scenario: LinaAgent(
             index, client=client, settings=settings, escalations=tickets, telemetry=telemetry,
-            memory=memory,
+            memory=memory, origin="eval",
         )
         for scenario, index in indexes.items()
     }
@@ -293,6 +293,8 @@ def main() -> int:
         "effort": settings.agent_effort,
         "prompt_version": PROMPT_VERSION,
         "embedding_model": settings.embedding_model,
+        # Each case's trace_id opens its events: python -m app.observability.tracing <id>
+        "trace_dir": str(settings.resolved_trace_dir),
         "filters": {"ids": args.ids, "scenario": args.scenario, "limit": args.limit},
         "summary": summary,
         "by_category": category_summaries,

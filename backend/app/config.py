@@ -52,6 +52,16 @@ class Settings(BaseSettings):
     memory_max_turns: int = 3
     memory_answer_chars: int = 600
 
+    # Tracing (phase 7): daily JSONL files, one line per event, personal data masked.
+    trace_enabled: bool = True
+    trace_dir: Path | None = None  # default: <data_dir>/traces
+    trace_retention_days: int = 30  # 0 keeps every file
+    git_commit: str | None = None  # overrides `git rev-parse` (e.g. in a container without .git)
+
+    @property
+    def resolved_trace_dir(self) -> Path:
+        return self.trace_dir or self.data_dir / "traces"
+
     # Guardrails (phase 5)
     max_question_chars: int = 2000
     # How the operator reminder reaches the model when an injection signal is found:

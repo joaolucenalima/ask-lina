@@ -146,7 +146,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Exception as error:  # noqa: BLE001 - any index failure → degraded mode (abstain)
         index_error = f"{type(error).__name__}: {error}"
         print(f"Aviso: índice indisponível ({index_error}); modo degradado.", file=sys.stderr)
-    agent = LinaAgent(index, settings=settings, index_error=index_error)
+    agent = LinaAgent(index, settings=settings, index_error=index_error, origin="cli")
     try:
         result = agent.answer(args.question, args.date, session_id=args.session)
     finally:
@@ -155,6 +155,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(result.model_dump_json(indent=2))
     else:
         print(format_result(result))
+        if agent.traces:
+            print(
+                f"eventos do trace em {agent.traces.directory} — ver com: "
+                f"uv run python -m app.observability.tracing {result.trace.trace_id}"
+            )
     return 0
 
 
