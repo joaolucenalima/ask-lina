@@ -48,7 +48,7 @@ function Segment({ className, icon, children, ...props }: SegmentProps) {
       data-slot="segment"
       data-icon-only={children ? undefined : ""}
       className={cn(
-        "focus-ring inline-flex h-control-s cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-small font-normal whitespace-nowrap text-muted-foreground transition-colors duration-(--duration-quick) ease-standard select-none hover:bg-tint-hover hover:text-foreground active:bg-tint-pressed data-checked:bg-primary data-checked:text-on-primary data-checked:hover:bg-primary-hover data-checked:active:bg-primary-pressed data-disabled:pointer-events-none data-disabled:text-disabled data-icon-only:w-control-s data-icon-only:px-0",
+        "focus-ring inline-flex h-control-s cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-small font-normal whitespace-nowrap text-muted-foreground transition-colors duration-(--duration-quick) ease-standard select-none hover:bg-tint-hover hover:text-foreground active:bg-tint-pressed data-checked:bg-primary data-checked:text-on-primary data-checked:cursor-default data-checked:hover:bg-primary data-checked:hover:text-on-primary data-checked:active:bg-primary data-disabled:pointer-events-none data-disabled:text-disabled data-icon-only:w-control-s data-icon-only:px-0",
         className,
       )}
       {...props}

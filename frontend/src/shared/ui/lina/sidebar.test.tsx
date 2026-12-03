@@ -20,7 +20,7 @@ describe("Sidebar", () => {
     const link = screen.getByRole("link", { name: "Documentos" });
     expect(link).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Conversa" })).not.toHaveAttribute("aria-current");
-    expect(screen.getByText("Debug")).toBeInTheDocument();
+    expect(screen.getByText("Trace")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Nova conversa" })).toBeInTheDocument();
     expect(screen.getByText("Ambiente FICTÍCIO — não é orientação real")).toBeInTheDocument();
   });
@@ -79,10 +79,10 @@ describe("Sidebar", () => {
 
   it("does not follow or fire a disabled item", async () => {
     const { SidebarItem } = await import("./sidebar");
-    const { Bug } = await import("@phosphor-icons/react");
+    const { Path } = await import("@phosphor-icons/react");
     const onClick = vi.fn();
-    wrap(<SidebarItem icon={Bug} label="Debug" disabled onClick={onClick} />);
-    await userEvent.click(screen.getByRole("button", { name: "Debug" }));
+    wrap(<SidebarItem icon={Path} label="Trace" disabled onClick={onClick} />);
+    await userEvent.click(screen.getByRole("button", { name: "Trace" }));
     expect(onClick).not.toHaveBeenCalled();
   });
 });

@@ -1,11 +1,12 @@
 import { useRender } from "@base-ui/react/use-render";
 import {
-  Bug,
+  CaretLeft,
+  CaretRight,
   ChatCircle,
   FileText,
   Info,
+  Path,
   Plus,
-  SidebarSimple,
   X,
   type Icon as PhosphorIcon,
 } from "@phosphor-icons/react";
@@ -94,12 +95,12 @@ function SidebarItem({
   });
 }
 
-type SidebarNavId = "conversation" | "documents" | "debug";
+type SidebarNavId = "conversation" | "documents" | "trace";
 
 const navEntries: { id: SidebarNavId; label: string; icon: PhosphorIcon; href: string }[] = [
   { id: "conversation", label: "Conversa", icon: ChatCircle, href: "/" },
   { id: "documents", label: "Documentos", icon: FileText, href: "/documentos" },
-  { id: "debug", label: "Debug", icon: Bug, href: "/debug" },
+  { id: "trace", label: "Trace", icon: Path, href: "/trace" },
 ];
 
 type SidebarRecent = {
@@ -228,7 +229,7 @@ function SidebarBody({
             aria-expanded={!collapsed}
             onClick={onToggle}
           >
-            <Icon icon={SidebarSimple} size={collapsed ? "m" : "s"} />
+            <Icon icon={collapsed ? CaretRight : CaretLeft} size="s" />
           </Button>
         )}
       </div>
@@ -304,7 +305,7 @@ type SidebarProps = SidebarContentProps &
 
 /**
  * Desktop sidebar: Lina header with collapse toggle, "Nova conversa", Conversa / Documentos /
- * Debug navigation, recents (open state only), the fictitious-environment notice and the theme
+ * Trace navigation, recents (open state only), the fictitious-environment notice and the theme
  * switch. Fills the height of its container.
  */
 function Sidebar({
