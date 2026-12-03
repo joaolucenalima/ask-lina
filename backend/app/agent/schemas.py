@@ -123,6 +123,7 @@ class GuardReport(BaseModel):
     # output guard
     valid_citations: int = 0
     dropped_citations: list[str] = Field(default_factory=list)
+    fixed_citations: list[str] = Field(default_factory=list)  # metadata taken from the chunk
     blocking_problems: list[str] = Field(default_factory=list)
     number_problems: list[str] = Field(default_factory=list)
     promise_problems: list[str] = Field(default_factory=list)

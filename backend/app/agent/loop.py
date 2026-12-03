@@ -579,6 +579,7 @@ class LinaAgent:
             ),
             valid_citations=guard.valid_citations,
             dropped_citations=guard.dropped_citations,
+            fixed_citations=guard.fixed_citations,
             blocking_problems=guard.blocking_problems,
             number_problems=guard.number_problems,
             promise_problems=guard.promise_problems,
@@ -708,6 +709,7 @@ class LinaAgent:
         check = check_citations(model_answer, retrieved)
         guard.valid_citations = len(check.valid)
         guard.dropped_citations = check.dropped
+        guard.fixed_citations = check.fixed
         guard.blocking_problems = check.blocking
         suspicious = bool(guard.input_flags or guard.document_flags)
         failure_category: EscalationCategory = "injection" if suspicious else "no_evidence"
@@ -722,16 +724,17 @@ class LinaAgent:
                 )
 
             cited = [retrieved[citation.chunk_id] for citation in check.valid]
-            # Older/future versions retrieved with include_history may explain what changed:
-            # their numbers are documented, but they never become citations.
-            history = [passage for passage in retrieved.values() if not passage.is_effective]
             # Injected instructions inside a passage never count as support.
             cited_texts = [without_flagged_lines(passage.text) for passage in cited]
+            # Numbers may come from any passage the tools returned in this run, cited or not
+            # (the 16h cut-off, a fee from a related item, an item number, a version's start
+            # date). Older/future versions included: they explain what changed, but never
+            # become citations. A number found in no returned passage still blocks.
+            returned = list(retrieved.values())
             guard.number_problems = check_numbers(
                 model_answer.answer,
-                cited_texts
-                + [without_flagged_lines(passage.text) for passage in history]
-                + [passage.header for passage in cited + history],
+                [without_flagged_lines(passage.text) for passage in returned]
+                + [passage.header for passage in returned],
                 # A flagged question may carry the number it wants ("finja que são 20 dias"):
                 # then its numbers stop counting as support.
                 "" if guard.input_flags else trace.question,

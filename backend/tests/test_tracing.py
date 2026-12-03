@@ -93,6 +93,7 @@ def test_personal_data_is_masked(text: str, expected: str) -> None:
     [
         "A tarifa é R$ 1.200,50 e o item 5.2 vale desde 2026-10-01 (28/10/2026).",
         "Protocolo PRT-2026-0001, horário 16h01, 3 extratos.",
+        "citação não verificada: taxas@2.0#4.1 e regulamento@1.0#5.2",
     ],
 )
 def test_rule_text_is_not_masked(text: str) -> None:

@@ -192,8 +192,39 @@ def test_superseded_citation_becomes_abstention(index: CorpusIndex, settings: Se
            "excerpt": "10 dias úteis"}
     result, _, _ = run(index, settings, [history, final(citations=[old])])
 
+    # the only citation is not in force: nothing valid is left
     assert result.answer.action == "abstain_and_escalate"
-    assert any("não vigente" in p for p in result.trace.guard.blocking_problems)
+    assert any("não vigente" in p for p in result.trace.guard.dropped_citations)
+
+
+def test_superseded_citation_is_dropped_when_a_valid_one_remains(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    history = message([tool_use("search_passages", {"query": "prazo de resposta a reclamações",
+                                                    "include_history": True,
+                                                    "doc_id": "regulamento"})],
+                      stop_reason="tool_use")
+    old = {**COMPLAINT_CITATION, "chunk_id": "regulamento@1.0#5.2", "version": "1.0",
+           "excerpt": "10 dias úteis"}
+    answer = final(citations=[COMPLAINT_CITATION, old],
+                   answer="Hoje são até cinco dias úteis; antes eram 10 dias úteis.")
+    result, _, _ = run(index, settings, [history, answer])
+
+    assert result.answer.action == "answer", result.trace.guard
+    assert [c.chunk_id for c in result.answer.citations] == ["regulamento@2.0#5.2"]
+    assert any("não vigente" in p for p in result.trace.guard.dropped_citations)
+
+
+def test_wrong_citation_metadata_is_rewritten_from_the_chunk(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    sloppy = {**COMPLAINT_CITATION, "version": "2", "item": "5.2."}
+    result, _, _ = run(index, settings, [SEARCH_COMPLAINTS, final(citations=[sloppy])])
+
+    assert result.answer.action == "answer", result.trace.guard
+    citation = result.answer.citations[0]
+    assert (citation.doc_id, citation.version, citation.item) == ("regulamento", "2.0", "5.2")
+    assert len(result.trace.guard.fixed_citations) == 1
 
 
 def test_paraphrased_excerpt_is_dropped_but_answer_stands(

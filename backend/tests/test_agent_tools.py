@@ -195,6 +195,11 @@ def test_citation_guard(index: CorpusIndex) -> None:
 
     check = check_citations(_answer(good, paraphrase, old, unknown, wrong_meta), retrieved)
 
-    assert check.valid == [good]
-    assert len(check.dropped) == 2  # paraphrase, wrong metadata
-    assert len(check.blocking) == 2  # superseded version, not retrieved
+    # wrong metadata: the chunk_id and the literal excerpt win, the metadata is rewritten
+    assert check.valid == [good, good]
+    assert len(check.fixed) == 1
+    assert len(check.dropped) == 2  # paraphrase, superseded version
+    assert any("não vigente" in problem for problem in check.dropped)
+    assert check.blocking == [
+        "taxas@1.0#1.1: trecho não devolvido pelas ferramentas nesta pergunta"
+    ]

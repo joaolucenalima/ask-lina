@@ -149,9 +149,26 @@ def test_unsupported_number_is_blocked(index: CorpusIndex, settings: Settings) -
 
     assert result.answer.action == "abstain_and_escalate"
     assert result.trace.guard.number_problems == [
-        "número '7' sem apoio nos trechos citados ou nos cálculos"
+        "número '7' sem apoio nos trechos devolvidos ou nos cálculos"
     ]
     assert store.list()[0].category == "no_evidence"
+
+
+def test_number_from_a_returned_but_uncited_passage_passes(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    # The cut-off (16h, item 2.2) comes back in the same search but is not cited.
+    lookup = message(
+        [tool_use("get_item", {"doc_id": "regulamento", "item": "5.2"}, "tu_a"),
+         tool_use("get_item", {"doc_id": "regulamento", "item": "2.2"}, "tu_b")],
+        stop_reason="tool_use",
+    )
+    ok = final(citations=[COMPLAINT_CITATION],
+               answer="Até cinco dias úteis do registro; o corte do registro é às 16h (item 2.2).")
+    result, _, _ = run(index, settings, [lookup, ok])
+
+    assert result.answer.action == "answer", result.trace.guard
+    assert result.trace.guard.number_problems == []
 
 
 def test_number_from_source_words_and_item_label_passes(

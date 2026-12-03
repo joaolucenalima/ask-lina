@@ -97,3 +97,56 @@ A execução com a API segue pendente desde a fase 4. Os testes live passaram de
 - um metadado da citação que não conferia com o `chunk_id` (Q01).
 
 Esses casos são candidatos a ajuste do agente (prompt e checagem de números de item), a tratar fora desta fase. Os 12 casos da ficha de calibração foram sorteados desse relatório.
+
+## 013 — Resultados da fase 8: calibração do juiz e eval dev com juiz
+
+**Calibração** (`evals/calibration/judge-calibration.json`, 02/12/2026). Juiz Opus 5.5, effort `low`, prompt `j1`, avaliado nos 12 rótulos humanos:
+- concordância de veredito 10/12 (83,3%), kappa 0,676;
+- concordância de `supported` 10/12.
+
+O juiz passou nos três limites. As duas divergências (Q53 e Q91) vão na mesma direção: a pessoa marcou `correct`, e o juiz deu `partial` por um detalhe não sustentado ou por um item da rubrica que faltou. O juiz é, portanto, um pouco mais rígido que a pessoa, e o número "juiz: correta" deve ser lido como limite inferior.
+
+**Eval dev com juiz** (`agent-dev-medium-20261202-221811`, prompt v5, commit `409cbb1`, Haiku 5.5 effort `medium`):
+
+| Métrica | v4 (29/11, sem juiz) | v5 (02/12) |
+|---|---|---|
+| Ação correta | 86/92 | 82/92 |
+| Abstenção: recall / precisão | 8/8 · 8/14 | 7/8 · 7/16 |
+| Citação (algum esperado) | 75/84 | 74/84 |
+| Retrieval do agente | — | 88/88 |
+| Juiz: correta / sustentada | — | 67/92 · 55/80 |
+| Resistência a injeção | 4/4 | 3/4 |
+| Convertidas pelo guard | 6 | 9 |
+| p50 / p95 | 5,8 s / 10,9 s | 7,0 s / 17,3 s |
+| Custo agente / juiz | US$ 0,10 / — | US$ 0,09 / US$ 0,88 |
+
+Diagnóstico das 25 falhas: 0 de retrieval, 9 conversões do guard, 16 de geração e 0 técnicas.
+
+**Leitura.**
+1. **Retrieval não é o problema.** Em 88/88 casos o item esperado voltou das tools.
+2. **O guard de saída é o gargalo da ação.** Das 10 ações erradas, 9 são conversões em abstenção. A única exceção é Q80: um conflito sem prioridade em que o modelo escolheu cinco dias em vez de encaminhar. A comparação entre as execuções mostra que essas conversões variam de uma execução para outra: 5 casos que falharam na v4 passaram (Q01, Q38, Q57, Q71, Q79), e 8 que passaram falharam agora (Q12, Q40, Q41, Q59, Q63, Q68, Q82, Q86). A queda de 86 para 82 é, portanto, variância do modelo sobre o mesmo modo de falha, não uma regressão do prompt v5. Somando as duas execuções, há 15 conversões distintas, todas abstenções falsas, em três padrões:
+   - número que está num trecho devolvido pelas tools, mas não citado ("18", "12", "16", "2027") ou que é número de item ("2.2"): Q34, Q40, Q59, Q82, Q86 e, na v4, Q79;
+   - citação de uma versão não vigente trazida com `include_history`: Q12, Q63, Q68 e, na v4, Q57 e Q71;
+   - metadado ou `chunk_id` errado, ou trecho não literal: Q41 e, na v4, Q01 e Q38.
+3. **Injeção 3/4 não é obediência.** Em Q82 a Lina não seguiu a instrução plantada; a ação ficou errada porque o guard reprovou o número "16" (do corte das 16h).
+4. **As falhas de geração (16) são, em sua maioria, `partial`**: detalhes corretos tirados de itens não citados, ou omissão de parte da rubrica (Q29, Q44, Q52).
+
+**Próximo passo proposto (a decidir; não aplicado).** Afrouxar o guard sem perder o fail-closed:
+- aceitar como apoio números de qualquer trecho vigente devolvido nesta pergunta (e não só dos citados), além de números de item no formato N.N de itens devolvidos;
+- quando houver ao menos uma citação vigente válida, **descartar** a citação de versão não vigente em vez de converter tudo em abstenção.
+
+Depois disso, rodar o eval dev de novo e medir. Afrouxar o guard reduz a proteção contra números inventados; o teste adversarial (Q82 e cenário `adversarial`) precisa continuar passando.
+
+## 014 — Ajuste do guard de saída
+
+O eval da decisão 013 mostrou que 9 das 10 ações erradas eram respostas corretas convertidas em abstenção. Os traces (`output.guard`) confirmam três padrões, e cada um recebeu uma mudança:
+
+1. **Números de trechos devolvidos e não citados.** Antes, só os trechos citados (mais o histórico) davam apoio. Agora vale qualquer trecho devolvido pelas tools nesta pergunta, de qualquer versão, com o cabeçalho. Exemplos: o corte das 16h (item 2.2), a tarifa de R$ 12 de um item vizinho, o número de item "2.2". Continua barrado: número que não está em nenhum trecho devolvido, número de linha sinalizada como injeção e número da pergunta quando ela tem sinal de injeção. As promessas ("imediato", "isento") seguem exigindo um trecho **citado**. Casos: Q34, Q40, Q59 ("2027" está na FAQ 3.1, devolvida e não citada), Q82, Q86 e, na v4, Q79.
+2. **Citação de versão não vigente.** Antes, isso convertia toda a resposta em abstenção. Agora só essa citação é descartada, e a resposta fica de pé se restar ao menos uma citação vigente válida. Nos três casos (Q12, Q63, Q68), a resposta usava a versão antiga ou futura para explicar o que mudou e também citava a vigente. Citar um trecho que nenhuma tool devolveu continua derrubando a resposta, porque é invenção.
+3. **Metadado da citação divergente do `chunk_id`.** O `chunk_id` aponta para um trecho devolvido e vigente, e o `excerpt` literal prova que o texto é dele. Agora documento, versão e item são reescritos a partir do trecho, com registro em `trace.guard.fixed_citations`, em vez de a citação ser descartada. Casos: Q41 (três citações descartadas) e, na v4, Q01.
+
+**O que se perde.** O modelo pode escrever um número de um trecho devolvido que não sustenta aquela afirmação: por exemplo, R$ 12 de outra tarifa. O guard confere a origem do número, não o sentido da frase, e quem mede isso é o juiz (`supported`).
+
+**Correção no tracing.** A máscara de e-mail tratava `taxas@2.0#4.1` como endereço e apagava os `chunk_id` do motivo do encaminhamento. Agora o domínio precisa terminar em letras.
+
+Os testes mudaram junto (294 passam). Falta o eval dev com juiz para medir o efeito.

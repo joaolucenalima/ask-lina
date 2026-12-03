@@ -39,7 +39,8 @@ MAX_TEXT_CHARS = 4000
 
 # Order matters: the longer document patterns run before the shorter ones.
 _REDACTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[email]"),
+    # The domain ends in letters: "taxas@2.0#4.1" is a chunk_id, not an e-mail.
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b"), "[email]"),
     (re.compile(r"\b\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b"), "[cnpj]"),
     (re.compile(r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"), "[cpf]"),
     # "(11) 98765-4321", "11 3456-7890", "98765-4321"; not "PRT-2026-0001" or ISO dates.
