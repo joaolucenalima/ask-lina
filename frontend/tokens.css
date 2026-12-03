@@ -10,26 +10,26 @@
   --palette-neutral-700: #393c41;
   --palette-neutral-800: #24272c;
   --palette-neutral-900: #111418;
-  --palette-teal-50: #edfafb;
-  --palette-teal-100: #cde8ed;
-  --palette-teal-200: #aed6e0;
-  --palette-teal-300: #8fc3d4;
-  --palette-teal-400: #77afc2;
-  --palette-teal-500: #609cb0;
-  --palette-teal-600: #48899f;
-  --palette-teal-700: #2f768e;
-  --palette-teal-800: #22596c;
-  --palette-teal-900: #163d4b;
-  --palette-lilac-50: #faf4fe;
-  --palette-lilac-100: #e9ddf6;
-  --palette-lilac-200: #d9c2ed;
-  --palette-lilac-300: #c9a6e3;
-  --palette-lilac-400: #ad8bcb;
-  --palette-lilac-500: #9271b4;
-  --palette-lilac-600: #77589d;
-  --palette-lilac-700: #5e3f86;
-  --palette-lilac-800: #4a3068;
-  --palette-lilac-900: #37224c;
+  --palette-teal-50: #e3f4fa;
+  --palette-teal-100: #b7e4f4;
+  --palette-teal-200: #76cae3;
+  --palette-teal-300: #65aec4;
+  --palette-teal-400: #5595a7;
+  --palette-teal-500: #477d8d;
+  --palette-teal-600: #3a6876;
+  --palette-teal-700: #2a4d58;
+  --palette-teal-800: #183037;
+  --palette-teal-900: #061316;
+  --palette-lilac-50: #f4eefc;
+  --palette-lilac-100: #e7d9f8;
+  --palette-lilac-200: #d3b8f2;
+  --palette-lilac-300: #c7a2ee;
+  --palette-lilac-400: #b783e8;
+  --palette-lilac-500: #a65ce1;
+  --palette-lilac-600: #8b3bc4;
+  --palette-lilac-700: #652990;
+  --palette-lilac-800: #40175d;
+  --palette-lilac-900: #1c062b;
   --palette-success-50: #f5f9f6;
   --palette-success-100: #eaf0ec;
   --palette-success-200: #d8e3db;
@@ -63,20 +63,22 @@
   /* Cores base fora das escalas. */
   --palette-white: #ffffff;
   --palette-black: #000000;
+  --palette-light-canvas: #f1f5fd;
   --palette-dark-canvas: #0e1216;
+  --palette-dark-stroke: #07090b;
   --palette-dark-surface: #1a2027;
   --palette-dark-bubble: #1f262e;
 }
 
 :root,
 [data-theme="light"] {
-  --color-canvas: var(--palette-neutral-50);
+  --color-canvas: var(--palette-light-canvas);
   --gradient-canvas:
-    radial-gradient(ellipse 75% 60% at 0% 100%, color-mix(in srgb, var(--palette-teal-300) 35%, transparent), transparent),
-    radial-gradient(ellipse 75% 60% at 100% 100%, color-mix(in srgb, var(--palette-lilac-300) 38%, transparent), transparent);
+    radial-gradient(ellipse 75% 60% at 0% 100%, color-mix(in srgb, var(--palette-teal-100) 35%, transparent), transparent),
+    radial-gradient(ellipse 75% 60% at 100% 100%, color-mix(in srgb, var(--palette-lilac-200) 38%, transparent), transparent);
   --color-surface: var(--palette-white);
   --color-bubble-assistant: var(--palette-white);
-  --color-bubble-user: var(--palette-teal-700);
+  --color-bubble-user: var(--palette-teal-500);
   --color-on-bubble-user: var(--palette-white);
   --color-fill-1: var(--palette-neutral-100);
   --color-fill-2: var(--palette-neutral-200);
@@ -107,7 +109,10 @@
   --color-tint-hover: color-mix(in srgb, var(--palette-neutral-800) 4%, transparent);
   --color-tint-selected: color-mix(in srgb, var(--palette-neutral-800) 10%, transparent);
   --color-tint-pressed: color-mix(in srgb, var(--palette-neutral-800) 17%, transparent);
-  --color-glass-fill: color-mix(in srgb, var(--palette-white) 70%, transparent);
+  --color-glass-fill: color-mix(in srgb, #e7e7f7 60%, transparent);
+  --color-glass-fill-subtle: color-mix(in srgb, #e7e7f7 40%, transparent);
+  --color-nav-selected-bg: var(--palette-teal-100);
+  --opacity-canvas-gradient: 1;
   --color-glass-stroke: var(--palette-white);
   --color-glass-scrolled: color-mix(in srgb, var(--palette-white) 75%, transparent);
   --color-overlay: color-mix(in srgb, var(--palette-neutral-900) 60%, transparent);
@@ -119,17 +124,17 @@
 [data-theme="dark"] {
   --color-canvas: var(--palette-dark-canvas);
   --gradient-canvas:
-    radial-gradient(ellipse 75% 60% at 0% 100%, color-mix(in srgb, var(--palette-teal-300) 12%, transparent), transparent),
-    radial-gradient(ellipse 75% 60% at 100% 100%, color-mix(in srgb, var(--palette-lilac-300) 12%, transparent), transparent);
+    radial-gradient(ellipse 75% 60% at 0% 100%, color-mix(in srgb, var(--palette-teal-100) 12%, transparent), transparent),
+    radial-gradient(ellipse 75% 60% at 100% 100%, color-mix(in srgb, var(--palette-lilac-200) 12%, transparent), transparent);
   --color-surface: var(--palette-dark-surface);
   --color-bubble-assistant: var(--palette-dark-bubble);
-  --color-bubble-user: var(--palette-teal-700);
+  --color-bubble-user: var(--palette-teal-500);
   --color-on-bubble-user: var(--palette-white);
   --color-fill-1: color-mix(in srgb, var(--palette-neutral-100) 8%, transparent);
   --color-fill-2: color-mix(in srgb, var(--palette-neutral-100) 17%, transparent);
   --color-text: var(--palette-neutral-50);
-  --color-text-muted: var(--palette-neutral-200);
-  --color-text-placeholder: var(--palette-neutral-300);
+  --color-text-muted: var(--palette-neutral-300);
+  --color-text-placeholder: var(--palette-neutral-400);
   --color-text-disabled: var(--palette-neutral-500);
   --color-border: var(--palette-neutral-500);
   --color-border-hover: var(--palette-neutral-400);
@@ -140,8 +145,8 @@
   --color-on-primary: var(--palette-neutral-900);
   --color-focus: var(--palette-neutral-50);
   --color-event-icon: var(--palette-lilac-300);
-  --color-event-icon-bg: var(--palette-lilac-900);
-  --color-source-highlight: var(--palette-teal-900);
+  --color-event-icon-bg: var(--palette-lilac-800);
+  --color-source-highlight: var(--palette-teal-800);
   --color-success: var(--palette-success-300);
   --color-success-bg: var(--palette-success-900);
   --color-success-border: var(--palette-success-500);
@@ -155,7 +160,10 @@
   --color-tint-selected: color-mix(in srgb, var(--palette-neutral-100) 15%, transparent);
   --color-tint-pressed: color-mix(in srgb, var(--palette-neutral-100) 22%, transparent);
   --color-glass-fill: color-mix(in srgb, var(--palette-dark-surface) 60%, transparent);
-  --color-glass-stroke: color-mix(in srgb, var(--palette-white) 12%, transparent);
+  --color-glass-fill-subtle: color-mix(in srgb, var(--palette-dark-surface) 40%, transparent);
+  --color-nav-selected-bg: var(--palette-teal-700);
+  --opacity-canvas-gradient: 0.33;
+  --color-glass-stroke: var(--palette-dark-stroke);
   --color-glass-scrolled: color-mix(in srgb, var(--palette-dark-canvas) 70%, transparent);
   --color-overlay: color-mix(in srgb, var(--palette-dark-canvas) 80%, transparent);
   --shadow-bubble: 0 6px 20px color-mix(in srgb, var(--palette-black) 30%, transparent);
@@ -206,6 +214,8 @@
   --focus-ring-offset: 2px;
   --header-height: 4rem;
   --source-panel-width: 22.5rem;
+  --sidebar-width: 17.5rem;
+  --sidebar-width-collapsed: 4.75rem;
   --bubble-max-width: 35rem;
   --sheet-handle-width: 2.5rem;
   --sheet-handle-height: 0.25rem;
