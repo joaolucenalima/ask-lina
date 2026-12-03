@@ -1,6 +1,6 @@
 # DESIGN.md · Lina
 
-> Se este arquivo e o código divergirem, o código vale até a decisão da pessoa. 
+> Se este arquivo e o código divergirem, o código vale até a decisão da pessoa.
 
 ## Produto
 
@@ -23,7 +23,7 @@ Nunca como: **chat de IA / SaaS genérico**; **portal bancário burocrático** (
 
 ## Marca
 
-- **Fonte do design system:** `frontend/tokens.css`. O guia do Penpot (arquivo "Lina Chatbot", conjuntos `Lina/Global`, `Lina/Claro` e `Lina/Escuro`, página "Lina · Fundações") espelha o código. Registro da sincronização em `design-sync.json`.
+- **Fonte do design system:** `frontend/src/index.css`. O guia do Penpot (arquivo "Lina Chatbot", conjuntos `Lina/Global`, `Lina/Claro` e `Lina/Escuro`, página "Lina · Fundações") espelha o código. Registro da sincronização em `design-sync.json`.
 - **Cores (paleta do Penpot):**
   - `neutral` cinza frio levemente azulado (`#F6F8FB` → `#111418`);
   - `teal` petróleo, o tom do macacão da ilustração (`#E3F4FA` → `#061316`);
@@ -58,3 +58,10 @@ Nunca como: **chat de IA / SaaS genérico**; **portal bancário burocrático** (
 - 2026-12-03 — Cores vêm da paleta do Penpot ("Lina Chatbot"), igual às paletas do `tokens.css`.
 - 2026-12-03 — Source Sans 3 mantida.
 - 2026-12-03 — Claro e escuro com botão; WCAG AA; prefers-reduced-motion; Phosphor Regular; transições rápidas e simples.
+- 2026-12-03 — Fundações do Penpot aplicadas no app: tema por data-theme seguindo o sistema, variáveis do shadcn remapeadas para os tokens Lina, componentes com raios, alturas e texto da Lina, Source Sans 3 e Phosphor instalados. Gradiente e movimento ficam só no código (design-sync.json). Os tokens ficam em `src/index.css` e o `tokens.css` foi removido.
+- 2026-12-03 — Componentes do Penpot replicados no código (src/components/ui): Icon, Button, TextField, DateField, SegmentedControl, Alert, Card, Avatar, Spinner, TypingIndicator, ChatHeader, QuestionBubble, AnswerBlock, SourceList, ConversationEvent, SourcePanel e Sidebar. Componentes do shadcn sem uso apagados. Tema por SegmentedControl Claro/Escuro (sem "Sistema"); Sidebar com Conversa, Documentos e Debug (ícone Bug) nos dois estados; SourceItem só com o nome do arquivo.
+
+## Questões em aberto
+
+- Borda dos campos de entrada (TextField, DateField): o Penpot usa `--color-glass-stroke`; o código usa `--color-border` para atingir 3:1. Ajustar o Penpot ou aceitar a divergência.
+- SourceItem selecionado: o Penpot usa `--palette-teal-50` (paleta, sem token semântico); o código usa `--color-source-highlight` (teal-100 no claro, mais forte). Criar um token semântico ou aceitar.

@@ -1,0 +1,268 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@source "../**/*.{ts,tsx}";
+
+/*
+ * Theme is selected by next-themes through `data-theme="light|dark"` on <html>.
+ * The Lina tokens section of src/index.css switches the Lina tokens per `[data-theme]`, so nothing below is theme-specific.
+ */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/*
+ * Self-hosted Source Sans 3 (variable, wght axis covers 400 and 600). Only latin and latin-ext,
+ * which is enough for pt-BR. The family name matches `--font-ui` in src/index.css (Lina tokens section).
+ */
+@font-face {
+  font-family: "Source Sans 3";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url("../../node_modules/@fontsource-variable/source-sans-3/files/source-sans-3-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Source Sans 3";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url("../../node_modules/@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * shadcn variables remapped to Lina tokens (Lina tokens section of src/index.css, placed after this file).
+ * One mapping serves both themes because the tokens already switch per [data-theme].
+ */
+:root {
+  --background: var(--color-canvas);
+  --foreground: var(--color-text);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-text);
+  --popover: var(--color-surface);
+  --popover-foreground: var(--color-text);
+  --primary: var(--color-primary);
+  --primary-foreground: var(--color-on-primary);
+  --secondary: var(--color-fill-1);
+  --secondary-foreground: var(--color-text);
+  --muted: var(--color-fill-1);
+  --muted-foreground: var(--color-text-muted);
+  --accent: var(--color-tint-hover);
+  --accent-foreground: var(--color-text);
+  --destructive: var(--color-error);
+  --border: var(--color-border);
+  --input: var(--color-border);
+  --ring: var(--color-focus);
+  --radius: var(--radius-medium);
+  --sidebar: var(--color-surface);
+  --sidebar-foreground: var(--color-text);
+  --sidebar-primary: var(--color-primary);
+  --sidebar-primary-foreground: var(--color-on-primary);
+  --sidebar-accent: var(--color-tint-hover);
+  --sidebar-accent-foreground: var(--color-text);
+  --sidebar-border: var(--color-divider);
+  --sidebar-ring: var(--color-focus);
+}
+
+/*
+ * Tailwind utilities for the Lina tokens. Values reference the variables of the Lina tokens section (src/index.css) (nothing is copied).
+ *
+ * Where a utility has the same name as its token (e.g. `--color-canvas`), the declaration only
+ * registers the utility name; the value points back to the same variable. Tailwind also emits
+ * `--color-canvas: var(--color-canvas)` in `@layer theme`, but the Lina tokens section is unlayered, so its
+ * real values always win the cascade and the self-reference is never the used declaration.
+ * Keep the Lina tokens section of src/index.css outside any `@layer`, after the globals.css import.
+ *
+ * Utility names:
+ *   colours  bg-canvas bg-surface bg-bubble-assistant bg-bubble-user text-on-bubble-user
+ *            bg-fill-1 bg-fill-2 border-divider border-border-hover
+ *            bg-primary bg-primary-hover bg-primary-pressed text-on-primary outline-focus
+ *            text-placeholder text-disabled (text-muted-foreground is the muted text colour)
+ *            bg-event-icon-bg text-event-icon bg-source-highlight
+ *            text-success bg-success-bg border-success-border (same for warning and error)
+ *            bg-tint-hover bg-tint-selected bg-tint-pressed
+ *            bg-glass-fill bg-glass-fill-subtle border-glass-stroke bg-glass-scrolled
+ *            bg-nav-selected-bg bg-overlay
+ *            shadcn aliases: bg-background text-foreground bg-card bg-popover bg-secondary bg-muted
+ *            bg-accent text-destructive border-border border-input ring-ring
+ *   radius   rounded-small rounded-medium rounded-large rounded-bubble rounded-full
+ *   shadow   shadow-bubble shadow-float shadow-dialog
+ *   text     text-caption text-small text-body text-heading text-display (with Lina line heights)
+ *   size     h-control-m h-control-s size-icon-s size-icon-m size-icon-l
+ *   motion   ease-standard; durations via duration-(--duration-quick) and duration-(--duration-open)
+ *   font     font-sans resolves to --font-ui
+ */
+@theme inline {
+  --font-sans: var(--font-ui);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Same name as the Lina token: --color-border and --color-primary are defined in src/index.css (Lina tokens section). */
+  --color-border: var(--color-border);
+  --color-primary: var(--color-primary);
+
+  --color-canvas: var(--color-canvas);
+  --color-surface: var(--color-surface);
+  --color-bubble-assistant: var(--color-bubble-assistant);
+  --color-bubble-user: var(--color-bubble-user);
+  --color-on-bubble-user: var(--color-on-bubble-user);
+  --color-fill-1: var(--color-fill-1);
+  --color-fill-2: var(--color-fill-2);
+  --color-placeholder: var(--color-text-placeholder);
+  --color-disabled: var(--color-text-disabled);
+  --color-border-hover: var(--color-border-hover);
+  --color-divider: var(--color-divider);
+  --color-primary-hover: var(--color-primary-hover);
+  --color-primary-pressed: var(--color-primary-pressed);
+  --color-on-primary: var(--color-on-primary);
+  --color-focus: var(--color-focus);
+  --color-event-icon: var(--color-event-icon);
+  --color-event-icon-bg: var(--color-event-icon-bg);
+  --color-source-highlight: var(--color-source-highlight);
+  --color-success: var(--color-success);
+  --color-success-bg: var(--color-success-bg);
+  --color-success-border: var(--color-success-border);
+  --color-warning: var(--color-warning);
+  --color-warning-bg: var(--color-warning-bg);
+  --color-warning-border: var(--color-warning-border);
+  --color-error: var(--color-error);
+  --color-error-bg: var(--color-error-bg);
+  --color-error-border: var(--color-error-border);
+  --color-tint-hover: var(--color-tint-hover);
+  --color-tint-selected: var(--color-tint-selected);
+  --color-tint-pressed: var(--color-tint-pressed);
+  --color-glass-fill: var(--color-glass-fill);
+  --color-glass-fill-subtle: var(--color-glass-fill-subtle);
+  --color-glass-stroke: var(--color-glass-stroke);
+  --color-glass-scrolled: var(--color-glass-scrolled);
+  --color-nav-selected-bg: var(--color-nav-selected-bg);
+  --color-overlay: var(--color-overlay);
+
+  /* shadcn scale, derived from --radius (= --radius-medium). Components use the Lina names below. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+  --radius-small: var(--radius-small);
+  --radius-medium: var(--radius-medium);
+  --radius-large: var(--radius-large);
+  --radius-bubble: var(--radius-bubble);
+  --radius-full: var(--radius-full);
+
+  --shadow-bubble: var(--shadow-bubble);
+  --shadow-float: var(--shadow-float);
+  --shadow-dialog: var(--shadow-dialog);
+
+  --text-caption: var(--text-caption);
+  --text-caption--line-height: var(--leading-caption);
+  --text-small: var(--text-small);
+  --text-small--line-height: var(--leading-small);
+  --text-body: var(--text-body);
+  --text-body--line-height: var(--leading-body);
+  --text-heading: var(--text-heading);
+  --text-heading--line-height: var(--leading-heading);
+  --text-display: var(--text-display);
+  --text-display--line-height: var(--leading-display);
+
+  --spacing-control-m: var(--control-height-m);
+  --spacing-control-s: var(--control-height-s);
+  --spacing-icon-s: var(--icon-s);
+  --spacing-icon-m: var(--icon-m);
+  --spacing-icon-l: var(--icon-l);
+
+  --ease-standard: var(--ease-standard);
+
+  --default-transition-duration: var(--duration-quick);
+  --default-transition-timing-function: var(--ease-standard);
+}
+
+/* Keyboard focus ring from the Lina focus tokens. */
+@utility focus-ring {
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-focus);
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
+/* Same ring on a wrapper whose inner control (data-slot=input-group-control) has focus. */
+@utility focus-ring-within {
+  &:has([data-slot="input-group-control"]:focus-visible) {
+    outline: var(--focus-ring-width) solid var(--color-focus);
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--color-divider);
+  }
+  html {
+    font-family: var(--font-ui);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100svh;
+    margin: 0;
+    background-color: var(--color-canvas);
+    background-image: var(--gradient-canvas);
+    background-repeat: no-repeat;
+    background-attachment: fixed;
+    color: var(--color-text);
+    font-family: var(--font-ui);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+/*
+ * The Lina tokens section zeroes --duration-* under prefers-reduced-motion, which covers transitions and the
+ * tw-animate-css enter/exit animations that use duration-(--duration-*). This rule also stops
+ * everything that does not (animate-pulse, animate-spin, third-party code).
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

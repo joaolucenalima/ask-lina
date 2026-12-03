@@ -1,0 +1,228 @@
+import { X } from "@phosphor-icons/react";
+import * as React from "react";
+import { cn } from "@/lib/utils";
+import { Button } from "./button";
+import { Icon } from "./icon";
+import { Sheet, SheetContent, SheetTitle, sheetSurfaceClasses } from "./sheet";
+import { Skeleton } from "./skeleton";
+import { formatIsoDate, type SourcePanelItem } from "./source-types";
+
+type SourcePanelState = "open" | "loading" | "error";
+type SourcePanelVariant = "docked" | "sheet" | "auto";
+
+type SourcePanelProps = {
+  state?: SourcePanelState;
+  /** Heading, e.g. `regulamento-v2.md`. */
+  fileName: string;
+  /** Subtitle, e.g. "Versão 2.0 · vigente desde 01/10/2026". Ignored when `version` is given. */
+  versionLabel?: string;
+  /** Builds the subtitle from version + ISO `effectiveFrom`: "Versão 2.0 · vigente desde 01/10/2026". */
+  version?: string;
+  effectiveFrom?: string;
+  /** Document items listed in the body (state `open`). */
+  items?: SourcePanelItem[];
+  /** Item number to highlight and scroll into view (e.g. `5.2`). */
+  highlightedItem?: string;
+  /** Whether the panel is shown. Lets a `sheet` play its exit animation; docked returns `null`. */
+  open?: boolean;
+  /** Close button, Esc (both variants), overlay tap and swipe down (sheet). */
+  onClose: () => void;
+  /** "Tentar de novo" in the error state. */
+  onRetry?: () => void;
+  /**
+   * `docked` renders an `<aside>` (360px) beside the conversation, non-modal. `sheet` renders a
+   * modal bottom sheet. `auto` (default) picks `docked` from the `md` breakpoint (min-width
+   * 768px) and `sheet` below it, following `matchMedia`.
+   */
+  variant?: SourcePanelVariant;
+  /** Set on the root element so source items can point to it with `aria-controls`. */
+  id?: string;
+  className?: string;
+};
+
+const MD_QUERY = "(min-width: 768px)";
+
+function subscribe(onChange: () => void) {
+  const mql = window.matchMedia(MD_QUERY);
+  mql.addEventListener("change", onChange);
+  return () => mql.removeEventListener("change", onChange);
+}
+
+/** True from the `md` breakpoint up. Defaults to docked when `matchMedia` is unavailable (SSR). */
+function useIsDesktop() {
+  return React.useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(MD_QUERY).matches,
+    () => true,
+  );
+}
+
+function PanelBody({
+  state,
+  items,
+  highlightedItem,
+  onRetry,
+}: Pick<SourcePanelProps, "state" | "items" | "highlightedItem" | "onRetry">) {
+  const highlightRef = React.useRef<HTMLElement | null>(null);
+
+  React.useEffect(() => {
+    highlightRef.current?.scrollIntoView?.({ block: "center" });
+  }, [highlightedItem, state]);
+
+  return (
+    <div data-slot="source-panel-body" className="flex min-h-0 flex-1 flex-col gap-4">
+      {state === "loading" ? (
+        <div role="status" aria-busy className="flex flex-col gap-3">
+          <span className="sr-only">Carregando o documento</span>
+          {Array.from({ length: 6 }, (_, index) => (
+            <Skeleton key={index} className="h-16" />
+          ))}
+        </div>
+      ) : state === "error" ? (
+        <div role="alert" className="flex flex-col items-start gap-2">
+          <p className="text-small font-semibold">Não consegui abrir o documento.</p>
+          <p className="text-small text-muted-foreground">
+            Confira a conexão e tente de novo. Sua conversa continua aqui.
+          </p>
+          <Button variant="secondary" size="m" onClick={onRetry}>
+            Tentar de novo
+          </Button>
+        </div>
+      ) : (
+        <ul className="m-0 flex min-h-0 list-none flex-col gap-2 overflow-y-auto p-0">
+          {(items ?? []).map((item) => {
+            const highlighted = item.number === highlightedItem;
+            return (
+              <li
+                key={item.number}
+                ref={highlighted ? (node) => void (highlightRef.current = node) : undefined}
+                data-highlighted={highlighted || undefined}
+                aria-current={highlighted ? "true" : undefined}
+                className={cn("rounded-small p-2", highlighted && "bg-source-highlight")}
+              >
+                <h3 className="text-small font-bold">
+                  {item.number} {item.title}
+                </h3>
+                <p className="text-small whitespace-pre-line">{item.text}</p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Source document panel. States: `open` (items, with `highlightedItem` marked and scrolled into
+ * view), `loading` (6 skeleton blocks) and `error` (message + retry).
+ *
+ * Responsive via `variant`: docked `<aside aria-label="Fonte: …">` (non-modal, Esc closes it) or
+ * a modal bottom `Sheet` (focus trap; Esc, overlay tap and swipe down close it). When it opens,
+ * focus moves to the heading. Returning focus to the SourceItem that opened a docked panel is
+ * the caller's job (the sheet restores it itself).
+ */
+function SourcePanel({
+  state = "open",
+  fileName,
+  versionLabel,
+  version,
+  effectiveFrom,
+  items,
+  highlightedItem,
+  open = true,
+  onClose,
+  onRetry,
+  variant = "auto",
+  id,
+  className,
+}: SourcePanelProps) {
+  const isDesktop = useIsDesktop();
+  const mode = variant === "auto" ? (isDesktop ? "docked" : "sheet") : variant;
+  const headingRef = React.useRef<HTMLHeadingElement>(null);
+
+  const subtitle =
+    versionLabel ??
+    (version
+      ? `Versão ${version}${effectiveFrom ? ` · vigente desde ${formatIsoDate(effectiveFrom)}` : ""}`
+      : undefined);
+
+  React.useEffect(() => {
+    if (mode === "docked" && open) headingRef.current?.focus();
+  }, [mode, open]);
+
+  const headingClasses = "text-body font-bold outline-none";
+  const header = (heading: React.ReactNode) => (
+    <div data-slot="source-panel-header" className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        {heading}
+        {subtitle ? <p className="text-caption text-muted-foreground">{subtitle}</p> : null}
+      </div>
+      <Button
+        variant="icon"
+        size="m"
+        aria-label="Fechar"
+        className="shrink-0 bg-fill-1"
+        onClick={onClose}
+      >
+        <Icon icon={X} size="m" />
+      </Button>
+    </div>
+  );
+  const body = (
+    <PanelBody state={state} items={items} highlightedItem={highlightedItem} onRetry={onRetry} />
+  );
+
+  if (mode === "sheet") {
+    return (
+      <Sheet
+        side="bottom"
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) onClose();
+        }}
+      >
+        <SheetContent
+          id={id}
+          data-slot="source-panel"
+          initialFocus={headingRef}
+          className={cn("h-155 max-w-97.5", className)}
+        >
+          {header(
+            <SheetTitle ref={headingRef} tabIndex={-1} className={headingClasses}>
+              {fileName}
+            </SheetTitle>,
+          )}
+          {body}
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
+  if (!open) return null;
+  return (
+    <aside
+      id={id}
+      data-slot="source-panel"
+      aria-label={`Fonte: ${fileName}`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") onClose();
+      }}
+      className={cn(
+        sheetSurfaceClasses,
+        "max-h-170 w-(--source-panel-width) max-w-full rounded-large",
+        className,
+      )}
+    >
+      {header(
+        <h2 ref={headingRef} tabIndex={-1} className={headingClasses}>
+          {fileName}
+        </h2>,
+      )}
+      {body}
+    </aside>
+  );
+}
+
+export { SourcePanel };
+export type { SourcePanelProps, SourcePanelState, SourcePanelVariant };

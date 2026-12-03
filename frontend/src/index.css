@@ -1,3 +1,6 @@
+@import "./styles/globals.css";
+
+/* Lina tokens — source of truth, mirrored in Penpot */
 /* Proposta de fundações da Lina (estilo frio: cinza azulado, gradiente azul e lilás, primária preta). Revisar antes do uso em telas. */
 :root {
   --palette-neutral-50: #f6f8fb;
@@ -60,6 +63,7 @@
   --palette-error-700: #954c44;
   --palette-error-800: #6a3631;
   --palette-error-900: #41221f;
+
   /* Cores base fora das escalas. */
   --palette-white: #ffffff;
   --palette-black: #000000;
@@ -74,8 +78,16 @@
 [data-theme="light"] {
   --color-canvas: var(--palette-light-canvas);
   --gradient-canvas:
-    radial-gradient(ellipse 75% 60% at 0% 100%, color-mix(in srgb, var(--palette-teal-100) 35%, transparent), transparent),
-    radial-gradient(ellipse 75% 60% at 100% 100%, color-mix(in srgb, var(--palette-lilac-200) 38%, transparent), transparent);
+    radial-gradient(
+      ellipse 75% 60% at 0% 100%,
+      color-mix(in srgb, var(--palette-teal-100) 35%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 75% 60% at 100% 100%,
+      color-mix(in srgb, var(--palette-lilac-200) 38%, transparent),
+      transparent
+    );
   --color-surface: var(--palette-white);
   --color-bubble-assistant: var(--palette-white);
   --color-bubble-user: var(--palette-teal-500);
@@ -124,8 +136,16 @@
 [data-theme="dark"] {
   --color-canvas: var(--palette-dark-canvas);
   --gradient-canvas:
-    radial-gradient(ellipse 75% 60% at 0% 100%, color-mix(in srgb, var(--palette-teal-100) 12%, transparent), transparent),
-    radial-gradient(ellipse 75% 60% at 100% 100%, color-mix(in srgb, var(--palette-lilac-200) 12%, transparent), transparent);
+    radial-gradient(
+      ellipse 75% 60% at 0% 100%,
+      color-mix(in srgb, var(--palette-teal-100) 12%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 75% 60% at 100% 100%,
+      color-mix(in srgb, var(--palette-lilac-200) 12%, transparent),
+      transparent
+    );
   --color-surface: var(--palette-dark-surface);
   --color-bubble-assistant: var(--palette-dark-bubble);
   --color-bubble-user: var(--palette-teal-500);
@@ -184,6 +204,7 @@
   --leading-heading: 2rem;
   --text-display: 2rem;
   --leading-display: 2.5rem;
+
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -192,26 +213,32 @@
   --space-8: 2rem;
   --space-12: 3rem;
   --gap-messages: 1.25rem;
+
   --radius-small: 0.5rem;
   --radius-medium: 0.875rem;
   --radius-large: 1.5rem;
   --radius-bubble: 1.25rem;
   --radius-full: 999px;
+
   --control-height-m: 2.75rem;
   --control-height-s: 2.25rem;
+
   --icon-s: 1rem;
   --icon-m: 1.25rem;
   --icon-l: 1.5rem;
   --avatar-s: 1.5rem;
   --avatar-m: 2rem;
   --avatar-l: 2.5rem;
+
   --dot-size: 0.375rem;
   --dot-size-s: 0.25rem;
   --textarea-min-height: 6rem;
+
   --border-width: 1px;
   --border-width-strong: 2px;
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
+
   --header-height: 4rem;
   --source-panel-width: 22.5rem;
   --sidebar-width: 17.5rem;
@@ -221,6 +248,7 @@
   --sheet-handle-height: 0.25rem;
   --width-reading: 44rem;
   --width-guide: 72rem;
+
   --duration-quick: 150ms;
   --duration-open: 250ms;
   --ease-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
