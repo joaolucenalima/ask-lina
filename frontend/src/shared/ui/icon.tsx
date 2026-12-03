@@ -1,5 +1,5 @@
 import type { Icon as PhosphorIcon, IconProps as PhosphorIconProps } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 import { cva, type VariantProps } from "class-variance-authority";
 
 const iconVariants = cva("shrink-0", {

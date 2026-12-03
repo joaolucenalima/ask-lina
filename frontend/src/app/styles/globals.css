@@ -5,20 +5,20 @@
 
 /*
  * Theme is selected by next-themes through `data-theme="light|dark"` on <html>.
- * The Lina tokens section of src/index.css switches the Lina tokens per `[data-theme]`, so nothing below is theme-specific.
+ * The Lina tokens section of src/app/styles/index.css switches the Lina tokens per `[data-theme]`, so nothing below is theme-specific.
  */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 /*
  * Self-hosted Source Sans 3 (variable, wght axis covers 400 and 600). Only latin and latin-ext,
- * which is enough for pt-BR. The family name matches `--font-ui` in src/index.css (Lina tokens section).
+ * which is enough for pt-BR. The family name matches `--font-ui` in src/app/styles/index.css (Lina tokens section).
  */
 @font-face {
   font-family: "Source Sans 3";
   font-style: normal;
   font-display: swap;
   font-weight: 200 900;
-  src: url("../../node_modules/@fontsource-variable/source-sans-3/files/source-sans-3-latin-ext-wght-normal.woff2")
+  src: url("../../../node_modules/@fontsource-variable/source-sans-3/files/source-sans-3-latin-ext-wght-normal.woff2")
     format("woff2-variations");
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
@@ -31,7 +31,7 @@
   font-style: normal;
   font-display: swap;
   font-weight: 200 900;
-  src: url("../../node_modules/@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2")
+  src: url("../../../node_modules/@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2")
     format("woff2-variations");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
@@ -39,7 +39,7 @@
 }
 
 /*
- * shadcn variables remapped to Lina tokens (Lina tokens section of src/index.css, placed after this file).
+ * shadcn variables remapped to Lina tokens (Lina tokens section of src/app/styles/index.css, placed after this file).
  * One mapping serves both themes because the tokens already switch per [data-theme].
  */
 :root {
@@ -73,13 +73,13 @@
 }
 
 /*
- * Tailwind utilities for the Lina tokens. Values reference the variables of the Lina tokens section (src/index.css) (nothing is copied).
+ * Tailwind utilities for the Lina tokens. Values reference the variables of the Lina tokens section (src/app/styles/index.css) (nothing is copied).
  *
  * Where a utility has the same name as its token (e.g. `--color-canvas`), the declaration only
  * registers the utility name; the value points back to the same variable. Tailwind also emits
  * `--color-canvas: var(--color-canvas)` in `@layer theme`, but the Lina tokens section is unlayered, so its
  * real values always win the cascade and the self-reference is never the used declaration.
- * Keep the Lina tokens section of src/index.css outside any `@layer`, after the globals.css import.
+ * Keep the Lina tokens section of src/app/styles/index.css outside any `@layer`, after the globals.css import.
  *
  * Utility names:
  *   colours  bg-canvas bg-surface bg-bubble-assistant bg-bubble-user text-on-bubble-user
@@ -128,7 +128,7 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Same name as the Lina token: --color-border and --color-primary are defined in src/index.css (Lina tokens section). */
+  /* Same name as the Lina token: --color-border and --color-primary are defined in src/app/styles/index.css (Lina tokens section). */
   --color-border: var(--color-border);
   --color-primary: var(--color-primary);
 

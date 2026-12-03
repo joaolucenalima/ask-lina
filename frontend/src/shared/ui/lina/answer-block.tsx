@@ -1,8 +1,8 @@
-import { cn } from "@/lib/utils";
-import { Button } from "./button";
+import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
 import { SourceList } from "./source-list";
 import { formatIsoDate, type Source } from "./source-types";
-import { TypingIndicator } from "./typing-indicator";
+import { TypingIndicator } from "@/shared/ui/typing-indicator";
 
 type AnswerStatus = "answered" | "sources-kept" | "escalated" | "draft" | "incomplete" | "pending";
 

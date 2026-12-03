@@ -5,7 +5,7 @@ import {
   WarningCircle,
   type Icon as PhosphorIcon,
 } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 import { Icon } from "./icon";
 
 type AlertTone = "neutral" | "success" | "warning" | "error";

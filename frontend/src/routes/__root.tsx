@@ -1,9 +1,9 @@
 import { HeadContent, Outlet, createRootRouteWithContext } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 
-import { ThemeProvider } from "@/components/theme-provider";
+import { ThemeProvider } from "@/app/providers/theme-provider";
 
-import "../index.css";
+import "@/app/styles/index.css";
 
 export interface RouterAppContext {}
 

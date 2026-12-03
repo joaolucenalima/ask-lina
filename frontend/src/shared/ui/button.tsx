@@ -1,5 +1,5 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 import { cva } from "class-variance-authority";
 import { Spinner } from "./spinner";
 

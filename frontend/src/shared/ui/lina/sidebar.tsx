@@ -9,15 +9,21 @@ import {
   X,
   type Icon as PhosphorIcon,
 } from "@phosphor-icons/react";
-import { ThemeSwitch } from "@/components/theme-switch";
-import { cn } from "@/lib/utils";
+import { ThemeSwitch } from "@/shared/ui/theme-switch";
+import { cn } from "@/shared/lib/utils";
 import * as React from "react";
-import { Avatar } from "./avatar";
-import { Button } from "./button";
-import { Icon } from "./icon";
-import { Sheet, SheetClose, SheetContent, SheetTitle, sheetSurfaceClasses } from "./sheet";
-import { Skeleton } from "./skeleton";
-import { TypingIndicator } from "./typing-indicator";
+import { Avatar } from "@/shared/ui/avatar";
+import { Button } from "@/shared/ui/button";
+import { Icon } from "@/shared/ui/icon";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetTitle,
+  sheetSurfaceClasses,
+} from "@/shared/ui/sheet";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { TypingIndicator } from "@/shared/ui/typing-indicator";
 
 type SidebarItemProps = Omit<React.ComponentProps<"button">, "children"> & {
   icon: PhosphorIcon;

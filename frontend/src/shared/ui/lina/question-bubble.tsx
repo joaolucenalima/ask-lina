@@ -1,7 +1,7 @@
 import { WarningCircle } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
-import { Button } from "./button";
-import { Icon } from "./icon";
+import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
+import { Icon } from "@/shared/ui/icon";
 
 type QuestionBubbleProps = Omit<React.ComponentProps<"div">, "children"> & {
   /** The user's question. Line breaks are preserved. */

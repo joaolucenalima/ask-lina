@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 
 /**
  * Three pulsing dots shown while the Lina is preparing or streaming an answer. Static, equal dots

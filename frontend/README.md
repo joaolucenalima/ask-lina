@@ -12,4 +12,4 @@ npm test           # vitest
 npm run test:e2e   # playwright
 ```
 
-Tokens de design em `src/index.css`; diretrizes em `DESIGN.md`.
+Tokens de design em `src/app/styles/index.css`; diretrizes em `DESIGN.md`.

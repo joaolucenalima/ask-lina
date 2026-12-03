@@ -1,6 +1,6 @@
 import { useRender } from "@base-ui/react/use-render";
 import { ArrowSquareOut, FileText, type Icon as PhosphorIcon } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 import { Icon } from "./icon";
 
 type CardProps = React.ComponentProps<"div"> & {

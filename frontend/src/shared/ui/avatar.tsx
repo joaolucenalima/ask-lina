@@ -1,5 +1,5 @@
 import linaFace from "../../../assets/lina-rosto.webp";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 import { cva, type VariantProps } from "class-variance-authority";
 
 const avatarVariants = cva("shrink-0 overflow-hidden rounded-full bg-fill-1 object-cover", {

@@ -1,7 +1,7 @@
 import { FileText } from "@phosphor-icons/react";
 import * as React from "react";
-import { cn } from "@/lib/utils";
-import { Icon } from "./icon";
+import { cn } from "@/shared/lib/utils";
+import { Icon } from "@/shared/ui/icon";
 import type { Source } from "./source-types";
 
 type SourceItemProps = Omit<React.ComponentProps<"button">, "children"> & {

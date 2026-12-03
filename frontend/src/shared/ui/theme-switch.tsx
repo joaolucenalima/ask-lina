@@ -4,7 +4,7 @@ import {
   Segment,
   SegmentedControl,
   type SegmentedControlProps,
-} from "@/components/ui/segmented-control";
+} from "@/shared/ui/segmented-control";
 
 /**
  * Claro / Escuro switch wired to next-themes. The selected segment follows `resolvedTheme`, so

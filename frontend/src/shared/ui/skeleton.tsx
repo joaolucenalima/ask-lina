@@ -1,4 +1,4 @@
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 
 /** Loading placeholder block. Size it with `className`; use `rounded-full` for menu rows. */
 function Skeleton({ className, ...props }: React.ComponentProps<"div">) {

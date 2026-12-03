@@ -1,10 +1,10 @@
 import { X } from "@phosphor-icons/react";
 import * as React from "react";
-import { cn } from "@/lib/utils";
-import { Button } from "./button";
-import { Icon } from "./icon";
-import { Sheet, SheetContent, SheetTitle, sheetSurfaceClasses } from "./sheet";
-import { Skeleton } from "./skeleton";
+import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
+import { Icon } from "@/shared/ui/icon";
+import { Sheet, SheetContent, SheetTitle, sheetSurfaceClasses } from "@/shared/ui/sheet";
+import { Skeleton } from "@/shared/ui/skeleton";
 import { formatIsoDate, type SourcePanelItem } from "./source-types";
 
 type SourcePanelState = "open" | "loading" | "error";

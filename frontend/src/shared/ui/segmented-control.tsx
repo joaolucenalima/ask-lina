@@ -1,7 +1,7 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 import { Icon } from "./icon";
 
 type SegmentedControlProps = Omit<RadioGroup.Props<string>, "onValueChange"> & {

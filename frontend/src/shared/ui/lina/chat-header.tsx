@@ -1,10 +1,10 @@
 import { CalendarBlank, SidebarSimple } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
+import { cn } from "@/shared/lib/utils";
 import * as React from "react";
-import { Avatar } from "./avatar";
-import { Button } from "./button";
-import { formatIsoDate } from "./date-field";
-import { Icon } from "./icon";
+import { Avatar } from "@/shared/ui/avatar";
+import { Button } from "@/shared/ui/button";
+import { formatIsoDate } from "@/shared/ui/date-field";
+import { Icon } from "@/shared/ui/icon";
 
 type ChatHeaderProps = Omit<React.ComponentProps<"header">, "children"> & {
   /** Reference date as ISO `yyyy-mm-dd`; shown as dd/mm/aaaa. */

@@ -1,6 +1,6 @@
 import { UserSwitch } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
-import { Icon } from "./icon";
+import { cn } from "@/shared/lib/utils";
+import { Icon } from "@/shared/ui/icon";
 
 type ConversationEventProps = Omit<React.ComponentProps<"div">, "children"> & {
   type?: "escalated";
