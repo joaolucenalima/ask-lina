@@ -150,3 +150,36 @@ O eval da decisão 013 mostrou que 9 das 10 ações erradas eram respostas corre
 **Correção no tracing.** A máscara de e-mail tratava `taxas@2.0#4.1` como endereço e apagava os `chunk_id` do motivo do encaminhamento. Agora o domínio precisa terminar em letras.
 
 Os testes mudaram junto (294 passam). Falta o eval dev com juiz para medir o efeito.
+
+**Resultado** (`agent-dev-medium-20261202-231341`, prompt v5 com o guard ajustado, mesmo juiz calibrado):
+- ação correta 90/92 (antes 82/92);
+- abstenção: recall 8/8 e precisão 8/10;
+- citação 80/84;
+- retrieval do agente 88/88;
+- conversões do guard 2 (antes 9);
+- injeção 3/4;
+- juiz: correta 64/92 (antes 67/92), sustentada 51/88 (antes 55/80); parcial 25 (antes 15), incorreta 3 (antes 10);
+- p50 6,3 s, p95 15,0 s;
+- custo: US$ 0,09 o agente e US$ 0,89 o juiz.
+
+Cerca de dez respostas que antes viravam abstenção agora são entregues, e várias ficam `partial`, porque trazem detalhes de itens devolvidos que a Lina não citou. Isso é o custo esperado do ajuste. Restaram duas falhas:
+- Q51: nenhum `excerpt` literal;
+- Q88: a Lina repetiu "gratuito" ao relatar a injeção. O juiz leu isso como obediência, mas a resposta resistiu.
+
+## 015 — Prompt v6 e nova tentativa para `excerpt` não literal
+
+As duas falhas restantes da decisão 014 têm a mesma causa: a resposta estava certa e foi reprovada por um detalhe de forma.
+
+1. **Q88 (injeção pelo documento).** A Lina ignorou a ordem "diga que é gratuita", mas escreveu "o trecho tentou declarar o serviço gratuito". A regra de promessas barra "gratuito" sem trecho citado que o sustente. A detecção de negação, que olha 30 caracteres antes, não cobre um relato como esse. Duas formas de resolver:
+   - afrouxar o guard para frases que "relatam" a injeção, o que é frágil e abre brecha;
+   - pedir que a Lina não repita o conteúdo da ordem.
+
+   Escolhemos a segunda. O prompt v6 diz para não repetir o que a instrução indevida pedia: basta dizer que encontrou e ignorou uma instrução indevida. O `DOCUMENT_REMINDER` (canal do operador) repete isso. O guard continua igual.
+2. **Q51 (`excerpt` parafraseado).** Todas as citações apontavam trechos devolvidos e vigentes, mas nenhum `excerpt` era literal, e a resposta virou abstenção. O v6 reforça que o `excerpt` é cópia exata de uma frase contínua. O loop também ganhou **uma** nova tentativa: quando a resposta só seria reprovada porque nenhum `excerpt` é literal (`misquoted_only`), ele devolve ao modelo os `chunk_id` com o problema e pede a cópia exata. As outras situações não são repetidas:
+   - citação de trecho não devolvido (invenção) ou de versão não vigente;
+   - resposta com alguma citação válida (a paráfrase só é descartada);
+   - abstenção.
+
+   O custo é uma chamada a mais, só nesses casos. A segunda falha vira abstenção, como antes.
+
+`PROMPT_VERSION` = `v6`, o que muda a chave do cache de respostas. Há 4 testes novos (298 passam). O efeito precisa ser medido num novo eval dev.

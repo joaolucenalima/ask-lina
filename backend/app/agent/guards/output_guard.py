@@ -63,8 +63,7 @@ def check_citations(answer: ModelAnswer, retrieved: dict[str, RetrievedPassage])
         if not passage.is_effective:
             check.dropped.append(f"{label}: versão não vigente na data ({passage.status})")
             continue
-        excerpt = normalize(citation.excerpt)
-        if len(excerpt) < MIN_EXCERPT_CHARS or excerpt not in normalize(passage.text):
+        if not quotes_literally(citation, passage):
             check.dropped.append(f"{label}: trecho citado não aparece literalmente no item")
             continue
         # The chunk_id and the literal excerpt identify the passage; the user sees the
@@ -78,6 +77,28 @@ def check_citations(answer: ModelAnswer, retrieved: dict[str, RetrievedPassage])
             })
         check.valid.append(citation)
     return check
+
+
+def quotes_literally(citation: Citation, passage: RetrievedPassage) -> bool:
+    excerpt = normalize(citation.excerpt)
+    return len(excerpt) >= MIN_EXCERPT_CHARS and excerpt in normalize(passage.text)
+
+
+def misquoted_only(answer: ModelAnswer, retrieved: dict[str, RetrievedPassage]) -> list[str]:
+    """chunk_ids worth one more attempt: the answer would become an abstention only because
+    its excerpts are not literal (every citation points to a returned passage in force, none
+    quotes it). An invented or out-of-date citation is never retried."""
+    if answer.action == "abstain_and_escalate" or not answer.citations:
+        return []
+    check = check_citations(answer, retrieved)
+    if check.valid or check.blocking:
+        return []
+    misquoted = [
+        citation.chunk_id for citation in answer.citations
+        if (passage := retrieved.get(citation.chunk_id)) is not None
+        and passage.is_effective and not quotes_literally(citation, passage)
+    ]
+    return list(dict.fromkeys(misquoted))
 
 
 # --- numbers --------------------------------------------------------------------------------
