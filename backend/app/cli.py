@@ -153,10 +153,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "Suba com `docker compose up -d redis` (na raiz) ou rode sem --session."
         )
         return 2
-    try:
-        result = agent.answer(args.question, args.date, session_id=args.session)
-    finally:
-        agent.telemetry.force_flush()
+    result = agent.answer(args.question, args.date, session_id=args.session)
     if args.json:
         print(result.model_dump_json(indent=2))
     else:

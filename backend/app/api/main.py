@@ -77,8 +77,6 @@ def create_app(
             )
             app.state.agent, app.state.agent_status = built, status
         yield
-        if app.state.agent is not None:
-            app.state.agent.telemetry.force_flush()
 
     app = FastAPI(title="Lina (FICTÍCIO)", version="0.9.0", lifespan=lifespan)
     app.state.settings = settings

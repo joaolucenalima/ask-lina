@@ -32,9 +32,6 @@ class Settings(BaseSettings):
     # Read from ANTHROPIC_API_KEY (environment or backend/.env) and passed to the client.
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
 
-    logfire_enabled: bool = False
-    logfire_token: SecretStr | None = Field(default=None, validation_alias="LOGFIRE_TOKEN")
-
     agent_model: str = "claude-haiku-5-5"
     agent_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     agent_max_tokens: int = 16000
@@ -75,8 +72,8 @@ class Settings(BaseSettings):
     # Server-side refusal fallback ("default" routing); the served model is recorded per case.
     judge_fallbacks: bool = True
 
-    # HTTP API (phase 9). Origins as JSON in the environment: '["http://localhost:5173"]'.
-    api_cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # HTTP API (phase 9). Origins as JSON in the environment: '["http://localhost:3001"]'.
+    api_cors_origins: list[str] = ["http://localhost:3001", "http://127.0.0.1:3001"]
     # Requests per session (or per client address without a session) in a sliding window.
     api_rate_limit_requests: int = 10
     api_rate_limit_window_seconds: float = 60.0

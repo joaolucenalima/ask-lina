@@ -26,7 +26,6 @@ from time import perf_counter
 from typing import Any
 
 import anthropic
-import logfire
 import redis
 from pydantic import ValidationError
 
@@ -54,7 +53,6 @@ from app.agent.schemas import (
 )
 from app.agent.tools import TOOL_DEFINITIONS, ToolExecutor, neutralize_tags
 from app.config import Settings, get_settings
-from app.observability import get_telemetry, metadata_span
 from app.observability.tracing import (
     TraceRecorder,
     TraceStore,
@@ -169,7 +167,6 @@ class LinaAgent:
         client: Any | None = None,
         settings: Settings | None = None,
         escalations: EscalationStore | None = None,
-        telemetry: logfire.Logfire | None = None,
         response_cache: ResponseCache | None = None,
         memory: ConversationMemory | None = None,
         index_error: str | None = None,
@@ -181,9 +178,6 @@ class LinaAgent:
         `settings.response_cache_enabled=False` turns the response cache off. Traces go to
         daily JSONL files (`settings.trace_enabled`); `origin` tags them (cli, eval, api...)."""
         self.settings = settings or get_settings()
-        self.telemetry = telemetry or get_telemetry(
-            self.settings.logfire_enabled, self.settings.logfire_token
-        )
         self.index = index
         self.index_error = index_error
         self.client = client or create_client(self.settings)
@@ -229,35 +223,15 @@ class LinaAgent:
         }
 
     def _call(self, messages: list[dict[str, Any]], progress: Progress | None = None) -> Any:
-        with metadata_span(
-            self.telemetry, "lina.model", model=self.settings.agent_model,
-            effort=self.settings.agent_effort,
-        ) as span:
-            try:
-                with self.client.messages.stream(**self.request_params(messages)) as stream:
-                    if progress is not None and progress.enabled:
-                        # Text events carry the JSON written so far: its `answer` field is
-                        # the draft the client sees before the guarded final answer.
-                        for event in stream:
-                            snapshot = getattr(event, "snapshot", None)
-                            if getattr(event, "type", None) == "text" and isinstance(snapshot, str):
-                                progress.text(snapshot)
-                    message = stream.get_final_message()
-            except anthropic.AnthropicError as error:
-                failure = classify_api_error(error)
-                # Only metadata goes to telemetry: never the error message or the question.
-                span.set_attributes({"error_kind": failure.kind, "mid_stream": failure.mid_stream})
-                if failure.status_code is not None:
-                    span.set_attribute("http.response.status_code", failure.status_code)
-                raise
-
-            span.set_attribute("stop_reason", str(message.stop_reason))
-            for name in (
-                "input_tokens", "output_tokens", "cache_read_input_tokens",
-                "cache_creation_input_tokens",
-            ):
-                span.set_attribute(name, getattr(message.usage, name, 0) or 0)
-            return message
+        with self.client.messages.stream(**self.request_params(messages)) as stream:
+            if progress is not None and progress.enabled:
+                # Text events carry the JSON written so far: its `answer` field is
+                # the draft the client sees before the guarded final answer.
+                for event in stream:
+                    snapshot = getattr(event, "snapshot", None)
+                    if getattr(event, "type", None) == "text" and isinstance(snapshot, str):
+                        progress.text(snapshot)
+            return stream.get_final_message()
 
     # --- entry point --------------------------------------------------------------------
 
@@ -272,29 +246,7 @@ class LinaAgent:
         thread; see app/agent/progress.py. The returned answer is the only authoritative one."""
         if session_id is not None:
             check_session_id(session_id)
-        with metadata_span(
-            self.telemetry, "lina.answer", model=self.settings.agent_model,
-            effort=self.settings.agent_effort, prompt_version=PROMPT_VERSION,
-            corpus_version=self.corpus_version,
-        ) as span:
-            result = self._answer(question, reference_date, session_id, Progress(listener))
-            span.set_attributes({
-                "trace_id": result.trace.trace_id,
-                "action": result.answer.action,
-                "iterations": result.trace.iterations,
-                "latency_ms": result.trace.latency_ms,
-                "error_count": len(result.trace.errors),
-                "tool_call_count": len(result.trace.tool_calls),
-                "retrieved_chunk_ids": result.trace.retrieved_chunk_ids,
-                "escalation_category": result.answer.escalation_category,
-                "ticket_id": result.answer.ticket_id,
-                "cache_hit": result.trace.cache_hit,
-                "cache_stored": result.trace.cache_stored,
-                "history_turns": result.trace.history_turns,
-                "api_failure_kinds": [failure.kind for failure in result.trace.api_failures],
-                **result.trace.usage.model_dump(),
-            })
-            return result
+        return self._answer(question, reference_date, session_id, Progress(listener))
 
     def _answer(
         self, question: str, reference_date: date, session_id: str | None, progress: Progress
@@ -630,15 +582,7 @@ class LinaAgent:
         trace.model_answer = model_answer
         if model_answer is not None:
             progress.status("checking", "Conferindo as citações da resposta…")
-        with metadata_span(self.telemetry, "lina.guard") as span:
-            answer = self._finalize(model_answer, retrieved, calculated, trace)
-            span.set_attributes({
-                "valid_citations": trace.guard.valid_citations,
-                "dropped_citation_count": len(trace.guard.dropped_citations),
-                "blocking_problem_count": len(trace.guard.blocking_problems),
-                "converted_to_abstention": trace.guard.converted_to_abstention,
-                "action": answer.action,
-            })
+        answer = self._finalize(model_answer, retrieved, calculated, trace)
         guard = trace.guard
         rec.emit(
             "output.guard",
@@ -700,18 +644,8 @@ class LinaAgent:
             if block.type != "tool_use":
                 continue
             tool_input = block.input if isinstance(block.input, dict) else {}
-            with metadata_span(
-                self.telemetry, "lina.tool",
-                tool_name=block.name if block.name in {
-                    tool["name"] for tool in TOOL_DEFINITIONS
-                } else "unknown",
-            ) as span:
-                tool_started = perf_counter()
-                outcome = executor.execute(block.name, tool_input)
-                span.set_attributes({
-                    "is_error": outcome.is_error,
-                    "result_chunk_ids": [passage.chunk_id for passage in outcome.passages],
-                })
+            tool_started = perf_counter()
+            outcome = executor.execute(block.name, tool_input)
             new_chunk_flags: list[str] = []
             new_passages: list[RetrievedPassage] = []
             for passage in outcome.passages:

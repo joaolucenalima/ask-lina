@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from evals.dataset import ROOT
+from evals.dataset import ROOT, repo_path
 from evals.metrics import REQUIRED_SCENARIOS, CaseOutcome, summarize, summarize_by_category
 
 if TYPE_CHECKING:
@@ -67,7 +67,7 @@ def build_report(
         "corpus_versions": corpus_versions or {},
         "embedding_model": settings.embedding_model,
         # Each case's trace_id opens its events: python -m app.observability.tracing <id>
-        "trace_dir": str(settings.resolved_trace_dir),
+        "trace_dir": repo_path(settings.resolved_trace_dir),
         "filters": filters,
         "judge": judge_info(judge),
         "summary": summarize(outcomes, settings.agent_model),

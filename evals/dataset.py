@@ -21,6 +21,13 @@ ROOT = Path(__file__).resolve().parents[1]
 DATASETS_DIR = ROOT / "evals" / "datasets"
 CORPUS_DIR = ROOT / "corpus"
 
+
+def repo_path(path: Path) -> str:
+    """Path as written into committed reports: POSIX and relative to the repository root,
+    absolute only when it lies outside the repository."""
+    resolved = path.resolve()
+    return resolved.relative_to(ROOT).as_posix() if resolved.is_relative_to(ROOT) else str(resolved)
+
 Split = Literal["dev", "holdout"]
 Scenario = Literal["official", "adversarial", "conflict", "conflict_with_priority", "no_fees"]
 Action = Literal["answer", "abstain_and_escalate", "keep_sources"]
