@@ -17,6 +17,8 @@ export const Route = createFileRoute("/documentos/")({
   loaderDeps: ({ search }) => ({ referenceDate: search.date ?? getTodayIsoDate() }),
   loader: ({ deps, abortController }) =>
     getDocumentsForDate(deps.referenceDate, abortController.signal),
+  pendingMs: 0,
+  pendingMinMs: 0,
   pendingComponent: DocumentsPending,
   errorComponent: DocumentsFailed,
   component: DocumentsPage,

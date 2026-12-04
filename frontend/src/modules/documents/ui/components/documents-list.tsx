@@ -124,12 +124,9 @@ function DocumentsList({
       <header className="mb-6">
         {/* Static: the loading state shows the same title, so it must not re-enter. */}
         <h1 className="text-heading font-semibold">Documentos</h1>
-        <motion.p
-          {...riseWhen(entering, ENTRANCE_STEP / 2, 10)}
-          className="mt-1 text-small text-muted-foreground"
-        >
+        <p className="mt-1 text-small text-muted-foreground">
           Status em {formatIsoDate(referenceDate)} · base oficial fictícia
-        </motion.p>
+        </p>
       </header>
       <LayoutGroup>
         <div className="flex flex-col gap-8">

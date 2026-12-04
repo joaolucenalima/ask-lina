@@ -11,6 +11,7 @@ async function renderAt(url: string) {
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [url] }),
+    defaultPendingMs: 10_000,
   });
   render(<RouterProvider router={router} />);
   return router;
@@ -68,6 +69,25 @@ function versionBody(overrides: Record<string, unknown> = {}) {
 }
 
 describe("documents list route", () => {
+  it("shows subtitle skeletons while the document list is loading", async () => {
+    const response = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", vi.fn(() => response.promise));
+    await renderAt("/documentos?date=2026-10-28");
+
+    const loading = await screen.findByRole("status");
+    expect(loading).toHaveTextContent("Carregando documentos");
+    expect(loading.querySelector('header [data-slot="skeleton"]')).toBeInTheDocument();
+    expect(
+      loading.querySelector('[data-slot="card"]')?.querySelectorAll('[data-slot="skeleton"]'),
+    ).toHaveLength(2);
+
+    response.resolve(jsonResponse(listBody));
+
+    expect(await screen.findByText(/Status em 28\/10\/2026/)).toBeInTheDocument();
+    expect(screen.getByText(/substituída pela 2\.0 em 01\/10\/2026/)).toBeInTheDocument();
+    expect(loading).not.toBeInTheDocument();
+  });
+
   it("groups the versions by the status from the API and shows the pills", async () => {
     const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(listBody)));
     vi.stubGlobal("fetch", fetchMock);
