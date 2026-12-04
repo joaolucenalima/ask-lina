@@ -225,6 +225,9 @@ def test_chat_without_agent_is_503(settings: Settings) -> None:
     response = ask(client)
 
     assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "A Lina está indisponível no momento. Tente novamente mais tarde."
+    )
     assert client.get("/health").json() == {
         "status": "ok", "tracing": True, "agent": "not_loaded", "history": "ok",
         "corpus_version": None, "local_traces": False,
@@ -242,7 +245,9 @@ def test_startup_without_api_key_keeps_the_api_up(
         assert client.get("/health").json()["agent"] == "no_api_key"
         response = ask(client)
         assert response.status_code == 503
-        assert "ANTHROPIC_API_KEY" in response.json()["detail"]
+        assert response.json()["detail"] == (
+            "A Lina está indisponível no momento. Tente novamente mais tarde."
+        )
         # The documents screens do not need the key.
         listed = client.get("/api/documents", params={"reference_date": TODAY})
         assert listed.status_code == 200 and len(listed.json()["documents"]) == 4

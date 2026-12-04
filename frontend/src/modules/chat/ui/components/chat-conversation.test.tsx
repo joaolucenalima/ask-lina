@@ -223,16 +223,18 @@ describe("ChatConversation", () => {
       expect(screen.getByText("Ticket #ESC-2026-0142")).toBeInTheDocument();
     });
 
-    it("shows the backend message on 503 and retries with a new request", async () => {
+    it("shows the generic unavailable message on 503 and retries with a new request", async () => {
       fetchMock.mockResolvedValueOnce(
         jsonResponse(
-          { detail: "A Lina não está disponível: configure ANTHROPIC_API_KEY." },
+          { detail: "A Lina está indisponível no momento. Tente novamente mais tarde." },
           { status: 503 },
         ),
       );
       render(<Harness />);
       await userEvent.type(composer(), "Qual o prazo?{Enter}");
-      expect(await screen.findByText(/A Lina não está disponível/)).toBeInTheDocument();
+      expect(
+        await screen.findByText("A Lina está indisponível no momento. Tente novamente mais tarde."),
+      ).toBeInTheDocument();
       await waitFor(() => expect(composer()).toBeEnabled());
 
       fetchMock.mockResolvedValueOnce(sseResponse([startedFrame, frame("final", finalPayload())]));
