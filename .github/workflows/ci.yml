@@ -26,7 +26,7 @@ jobs:
 
       # Same uv and Python as backend/Dockerfile. On Linux, torch comes from the CPU index
       # (pyproject.toml [tool.uv.sources]), so no CUDA wheels are downloaded.
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.13.7"
           python-version: "3.15"
