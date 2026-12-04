@@ -1,0 +1,25 @@
+# Build context = repository root. Only backend/ and corpus/ go into the image.
+.git
+.gitignore
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+**/.logfire
+
+# Secrets: the API key comes from backend/.env at runtime (env_file), never baked in.
+**/.env
+**/.env.*
+!.env.example
+
+# Local state and caches (the image builds its own embeddings cache).
+.cache
+.data
+
+# Not needed to serve the API.
+evals
+docs
+frontend
+backend/tests

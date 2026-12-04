@@ -1,4 +1,7 @@
-# Local services for Lina (FICTÍCIO). Start Redis with: docker compose up -d redis
+# Lina (FICTÍCIO).
+#   Development (API run with uv on the host): docker compose up -d redis
+#   Server (API + Redis in containers):        docker compose --profile server up -d --build
+# See docs/deploy.md.
 services:
   redis:
     image: redis:7-alpine
@@ -15,5 +18,30 @@ services:
       retries: 3
     restart: unless-stopped
 
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    image: lina-api:latest
+    # ANTHROPIC_API_KEY and the LINA_* settings (CORS origins, secure cookie...). Never baked
+    # into the image. Create it from .env.example before the first `up`.
+    env_file: backend/.env
+    environment:
+      LINA_REDIS_URL: redis://redis:6379/0
+    ports:
+      # Default: only this machine (put nginx/Caddy with HTTPS in front). To reach the API
+      # directly from the network, set API_BIND=0.0.0.0 in the shell or in ./.env.
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8000}:8000"
+    volumes:
+      - lina-data:/app/.data  # tickets, response cache (SQLite) and traces (JSONL)
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["server"]
+
 volumes:
   redis-data:
+  lina-data:

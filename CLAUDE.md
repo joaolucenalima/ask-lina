@@ -64,7 +64,9 @@ evals/
   reports/                  # relatórios versionados por execução
 frontend/                   # Vite + React + TS
 .cache/                     # cache local de embeddings (fora do git)
-docker-compose.yml          # Redis local (conversas): docker compose up -d redis
+docker-compose.yml          # redis (dev: up -d redis) + api no profile "server" (servidor)
+backend/Dockerfile          # imagem lina-api: Python 3.15 slim, torch CPU, modelo e5 e vetores embutidos
+docs/deploy.md              # deploy num servidor Ubuntu com Docker
 docs/decisions.md           # ADRs curtos
 docs/evaluation-report.md   # resultado final (numerador/denominador)
 ```
@@ -325,6 +327,7 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 ```
 cd backend && uv sync                         # instalar
 docker compose up -d redis                    # (na raiz) Redis das conversas, em 127.0.0.1:6379
+GIT_COMMIT=$(git rev-parse --short HEAD) docker compose --profile server up -d --build   # (na raiz) API + Redis em contêineres (docs/deploy.md)
 uv run pytest -m "not live"                   # testes sem API
 uv run pytest -m live                         # testes com API real (requer .env)
 uv run ruff check . ../evals                  # lint (backend + evals)
