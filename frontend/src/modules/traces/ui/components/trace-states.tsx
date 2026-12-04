@@ -3,6 +3,7 @@ import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { RetryButton } from "@/shared/ui/retry-button";
 import { Icon } from "@/shared/ui/icon";
+import { PageError } from "@/shared/ui/page-error";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 const TITLE = "Traces";
@@ -31,7 +32,7 @@ function TracesSkeleton() {
         <Skeleton className="h-control-m w-36 rounded-full bg-divider" />
         <Skeleton className="h-control-m w-36 rounded-full bg-divider" />
       </div>
-      <div className="flex flex-col gap-4 rounded-large border border-glass-stroke bg-surface p-5">
+      <div className="flex flex-col gap-4 rounded-medium border border-glass-stroke bg-surface p-4">
         {Array.from({ length: 6 }, (_, index) => (
           <Skeleton key={index} className="h-5 w-full" />
         ))}
@@ -51,12 +52,10 @@ function TracesError({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="w-full">
       <TracesHeader />
-      <Alert
-        tone="error"
+      <PageError
         title="Não foi possível carregar os traces."
         description="Confira a conexão e tente de novo."
-        className="max-w-none flex-wrap"
-        action={<RetryButton onClick={onRetry} />}
+        onRetry={onRetry}
       />
     </div>
   );

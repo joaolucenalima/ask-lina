@@ -241,7 +241,14 @@ describe("traces route", () => {
     });
     await renderAt("/traces");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.querySelector("img")).toHaveAttribute(
+      "src",
+      expect.stringContaining("lina-alerta.png"),
+    );
+    expect(alert).toHaveTextContent("Não foi possível carregar os traces.");
+    expect(alert).toHaveTextContent("Confira a conexão e tente de novo.");
+    await userEvent.click(within(alert).getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByRole("table")).toBeInTheDocument();
   });
 });

@@ -81,7 +81,7 @@ function SidebarItem({
       },
       className: cn(
         "focus-ring relative flex shrink-0 cursor-pointer items-center rounded-medium text-small font-normal text-foreground transition-colors duration-(--duration-quick) ease-standard select-none hover:bg-tint-hover data-disabled:pointer-events-none data-disabled:text-disabled [&_svg]:shrink-0",
-        selected && "bg-nav-selected-bg hover:bg-nav-selected-bg text-white",
+        selected && "bg-nav-selected-bg hover:bg-nav-selected-bg",
         collapsed ? "size-control-m justify-center" : "h-control-m w-full gap-3 px-4 text-left",
         className,
       ),
@@ -166,8 +166,8 @@ function RecentsSection({
       ) : recentsState === "empty" ? (
         <p className="px-3 text-small text-muted-foreground">Suas conversas vão aparecer aqui.</p>
       ) : recentsState === "error" ? (
-        <div className="flex flex-col items-start gap-1 px-3">
-          <p role="alert" className="text-small text-error">
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-3 text-center">
+          <p role="alert" className="text-small font-semibold text-error">
             Não foi possível carregar suas conversas.
           </p>
           <RetryButton onClick={onRetryRecents} />

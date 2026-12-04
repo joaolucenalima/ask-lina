@@ -256,7 +256,7 @@ function TracesTable({
         sessions={sessions}
         onChange={onFiltersChange}
       />
-      <div className="overflow-hidden rounded-large border border-glass-stroke bg-surface">
+      <div className="overflow-hidden rounded-medium border border-glass-stroke bg-surface p-4">
         {page.rows.length ? (
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabela de traces">
             <table className="w-full min-w-176 border-collapse text-start">

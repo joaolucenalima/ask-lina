@@ -128,7 +128,14 @@ describe("documents list route", () => {
     );
     await renderAt("/documentos?date=2026-10-28");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.querySelector("img")).toHaveAttribute(
+      "src",
+      expect.stringContaining("lina-alerta.png"),
+    );
+    expect(alert).toHaveTextContent("Não foi possível carregar os documentos.");
+    expect(alert).toHaveTextContent("Confira a conexão e tente de novo.");
+    await userEvent.click(within(alert).getByRole("button", { name: "Tentar de novo" }));
 
     expect(await screen.findByRole("region", { name: /Em vigor/ })).toBeInTheDocument();
   });
@@ -206,7 +213,14 @@ describe("document reading route", () => {
     );
     await renderAt("/documentos/regulamento@1.0?date=2026-10-28");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.querySelector("img")).toHaveAttribute(
+      "src",
+      expect.stringContaining("lina-alerta.png"),
+    );
+    expect(alert).toHaveTextContent("Não foi possível abrir o documento.");
+    expect(alert).toHaveTextContent("Confira a conexão e tente de novo.");
+    await userEvent.click(within(alert).getByRole("button", { name: "Tentar de novo" }));
 
     expect(await screen.findByText("Dez dias úteis.")).toBeInTheDocument();
   });

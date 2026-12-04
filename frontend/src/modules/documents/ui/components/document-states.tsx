@@ -1,9 +1,8 @@
 import { ArrowLeft } from "@phosphor-icons/react";
 import type { ReactElement } from "react";
-import { Alert } from "@/shared/ui/alert";
-import { RetryButton } from "@/shared/ui/retry-button";
 import { Card } from "@/shared/ui/card";
 import { Icon } from "@/shared/ui/icon";
+import { PageError } from "@/shared/ui/page-error";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { NavigationLink } from "./navigation-link";
 
@@ -70,11 +69,10 @@ function DocumentsError({ onRetry }: DocumentsErrorProps) {
   return (
     <div className="w-full max-w-(--width-reading)">
       <h1 className="mb-6 text-heading font-semibold">Documentos</h1>
-      <Alert
-        tone="error"
+      <PageError
         title="Não foi possível carregar os documentos."
-        className="max-w-none flex-wrap"
-        action={<RetryButton onClick={onRetry} />}
+        description="Confira a conexão e tente de novo."
+        onRetry={onRetry}
       />
     </div>
   );
@@ -90,11 +88,10 @@ function DocumentReadingError({
         <Icon icon={ArrowLeft} size="s" />
         Voltar
       </NavigationLink>
-      <Alert
-        tone="error"
+      <PageError
         title="Não foi possível abrir o documento."
-        className="max-w-none flex-wrap"
-        action={<RetryButton onClick={onRetry} />}
+        description="Confira a conexão e tente de novo."
+        onRetry={onRetry}
       />
     </div>
   );

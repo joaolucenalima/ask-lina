@@ -126,7 +126,7 @@
   --color-tint-pressed: color-mix(in srgb, var(--palette-neutral-800) 17%, transparent);
   --color-glass-fill: color-mix(in srgb, #e7e7f7 60%, transparent);
   --color-glass-fill-subtle: color-mix(in srgb, #e7e7f7 40%, transparent);
-  --color-nav-selected-bg: var(--palette-teal-500);
+  --color-nav-selected-bg: color-mix(in srgb, var(--palette-teal-400) 40%, transparent);
   --opacity-canvas-gradient: 1;
   --color-glass-stroke: var(--palette-white);
   --color-glass-scrolled: color-mix(in srgb, var(--palette-white) 75%, transparent);
