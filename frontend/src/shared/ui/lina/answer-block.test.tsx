@@ -67,7 +67,10 @@ describe("AnswerBlock", () => {
 
   it("pending shows the preparing message", () => {
     render(<AnswerBlock status="pending" />);
-    expect(screen.getByText("A Lina está preparando a resposta…")).toBeInTheDocument();
-    expect(screen.queryByText("Lina")).toBeNull();
+    const message = screen.getByText("Lina está pensando");
+    expect(message).toBeInTheDocument();
+    expect(message).toHaveClass("text-small", "italic");
+    expect(screen.getByText("Lina")).toBeInTheDocument();
+    expect(screen.queryByText("A Lina está digitando")).not.toBeInTheDocument();
   });
 });

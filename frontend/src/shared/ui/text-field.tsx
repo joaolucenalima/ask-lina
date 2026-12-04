@@ -61,7 +61,9 @@ function TextField({
   const id = React.useId();
   const helperId = `${id}-helper`;
   const counterId = `${id}-counter`;
+
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+
   const [innerValue, setInnerValue] = React.useState(defaultValue);
   const [emptyError, setEmptyError] = React.useState(false);
   const [large, setLarge] = React.useState(false);
@@ -129,7 +131,7 @@ function TextField({
         data-slot="text-field-control"
         data-large={large ? "" : undefined}
         className={cn(
-          "flex gap-3 border border-border bg-surface p-[7px] pl-[23px] transition-[border-color,box-shadow] duration-(--duration-quick) ease-standard",
+          "flex gap-3 border border-border bg-surface p-1.75 pl-5.75 transition-[border-color,box-shadow] duration-(--duration-quick) ease-standard",
           large ? "items-end rounded-large" : "items-end rounded-full",
           "hover:shadow-float focus-within:border-focus focus-within:inset-ring-1 focus-within:inset-ring-focus",
           disabled &&
@@ -156,7 +158,7 @@ function TextField({
             event.preventDefault();
             submit();
           }}
-          className="field-sizing-content max-h-[198px] min-h-0 min-w-0 flex-1 resize-none self-stretch overflow-y-auto bg-transparent py-[11px] text-small leading-[22px] text-foreground outline-none placeholder:text-placeholder disabled:text-disabled disabled:placeholder:text-disabled"
+          className="field-sizing-content max-h-49.5 min-h-0 min-w-0 flex-1 resize-none self-stretch overflow-y-auto bg-transparent py-[11px] text-small leading-5.5 text-foreground outline-none placeholder:text-placeholder disabled:text-disabled disabled:placeholder:text-disabled"
         />
         <Button
           type="button"

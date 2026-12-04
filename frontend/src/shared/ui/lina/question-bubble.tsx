@@ -13,7 +13,7 @@ type QuestionBubbleProps = Omit<React.ComponentProps<"div">, "children"> & {
   onRetry?: () => void;
 };
 
-/** User message: right-aligned bubble (max 560px) with a time or "Não enviada" line below. */
+/** User message: right-aligned bubble (max 560px, top-right corner square) with a time or "Não enviada" line below. */
 function QuestionBubble({
   className,
   children,
@@ -29,7 +29,7 @@ function QuestionBubble({
       className={cn("flex w-full flex-col items-end gap-1", className)}
       {...props}
     >
-      <p className="max-w-(--bubble-max-width) rounded-bubble bg-bubble-user px-4.5 py-3 text-body whitespace-pre-wrap text-on-bubble-user shadow-bubble [overflow-wrap:anywhere]">
+      <p className="max-w-(--bubble-max-width) rounded-bubble rounded-tr-none bg-bubble-user px-4.5 py-3 text-body whitespace-pre-wrap text-on-bubble-user shadow-bubble [overflow-wrap:anywhere]">
         {children}
       </p>
       {status === "not-sent" ? (

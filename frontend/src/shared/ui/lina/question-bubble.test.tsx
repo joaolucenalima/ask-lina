@@ -11,6 +11,12 @@ describe("QuestionBubble", () => {
     expect(screen.queryByText(/Não enviada/)).toBeNull();
   });
 
+  it("keeps the top-right corner square (radius 20/0/20/20)", () => {
+    render(<QuestionBubble>Qual é o prazo?</QuestionBubble>);
+    const bubble = screen.getByText("Qual é o prazo?");
+    expect(bubble).toHaveClass("rounded-bubble", "rounded-tr-none");
+  });
+
   it("not-sent shows the error line and retries", async () => {
     const onRetry = vi.fn();
     render(

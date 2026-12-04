@@ -125,16 +125,19 @@ describe("SidebarDrawer", () => {
 describe("ChatHeader", () => {
   it("formats the date and exposes the menu button and the date button", async () => {
     const onOpenMenu = vi.fn();
-    const onDateClick = vi.fn();
     render(
-      <ChatHeader referenceDate="2026-10-28" onOpenMenu={onOpenMenu} onDateClick={onDateClick} />,
+      <ChatHeader
+        referenceDate="2026-10-28"
+        onOpenMenu={onOpenMenu}
+        onReferenceDateChange={vi.fn()}
+      />,
     );
     expect(screen.getByText("28/10/2026")).toBeInTheDocument();
     expect(screen.getByText("Respostas válidas em")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
     expect(onOpenMenu).toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: /28\/10\/2026/ }));
-    expect(onDateClick).toHaveBeenCalled();
+    expect(await screen.findByRole("textbox", { name: "Data de referência" })).toBeInTheDocument();
   });
 
   it("marks the scrolled state", () => {

@@ -5,6 +5,7 @@ import { Avatar } from "@/shared/ui/avatar";
 import { Button } from "@/shared/ui/button";
 import { formatIsoDate } from "@/shared/ui/date-field";
 import { Icon } from "@/shared/ui/icon";
+import { ReferenceDatePicker } from "./reference-date-picker";
 
 type ChatHeaderProps = Omit<React.ComponentProps<"header">, "children"> & {
   /** Reference date as ISO `yyyy-mm-dd`; shown as dd/mm/aaaa. */
@@ -13,8 +14,8 @@ type ChatHeaderProps = Omit<React.ComponentProps<"header">, "children"> & {
   scrolled?: boolean;
   /** Mobile only: opens the navigation drawer. */
   onOpenMenu?: () => void;
-  /** When given, the date pill becomes a button (e.g. focuses the DateField). */
-  onDateClick?: () => void;
+  /** When given, the date pill becomes a button that opens the date picker popover. */
+  onReferenceDateChange?: (referenceDate: string) => void;
 };
 
 const pillClasses =
@@ -30,7 +31,7 @@ function ChatHeader({
   referenceDate,
   scrolled = false,
   onOpenMenu,
-  onDateClick,
+  onReferenceDateChange,
   ...props
 }: ChatHeaderProps) {
   const date = formatIsoDate(referenceDate) || referenceDate;
@@ -72,17 +73,8 @@ function ChatHeader({
           </span>
         </div>
       </div>
-      {onDateClick ? (
-        <button
-          type="button"
-          onClick={onDateClick}
-          className={cn(
-            pillClasses,
-            "focus-ring cursor-pointer transition-colors duration-(--duration-quick) ease-standard hover:border-divider",
-          )}
-        >
-          {pillContent}
-        </button>
+      {onReferenceDateChange ? (
+        <ReferenceDatePicker value={referenceDate} onValueChange={onReferenceDateChange} />
       ) : (
         <div className={pillClasses}>{pillContent}</div>
       )}

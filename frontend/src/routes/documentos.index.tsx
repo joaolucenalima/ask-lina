@@ -1,13 +1,13 @@
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { z } from "zod";
 
+import { getTodayIsoDate } from "@/shared/lib/date";
 import { AppShell } from "@/app/layouts/app-shell";
 import {
   DocumentsError,
   DocumentsList,
   DocumentsListSkeleton,
   getDocumentsForDate,
-  getTodayIsoDate,
 } from "@/modules/documents";
 
 const searchSchema = z.object({ date: z.iso.date().optional().catch(undefined) });

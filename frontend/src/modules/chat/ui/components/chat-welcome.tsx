@@ -1,8 +1,10 @@
 import { FileText } from "@phosphor-icons/react";
+import { motion } from "motion/react";
 import linaWaving from "../../../../../assets/lina-ola.png";
+import { ENTRANCE_STEP, liftProps, rise } from "@/shared/lib/motion";
+import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
-import { TextField } from "@/shared/ui/text-field";
 
 const suggestions = [
   "Qual o prazo de resposta a reclamações?",
@@ -10,39 +12,70 @@ const suggestions = [
   "Como contesto uma cobrança duplicada?",
 ];
 
+/** Entrance timeline (s): greeting, intro, then the composer (in the parent), then suggestions. */
+const GREETING_DELAY = ENTRANCE_STEP;
+const INTRO_DELAY = ENTRANCE_STEP * 2;
+const SUGGESTIONS_DELAY = ENTRANCE_STEP * 4;
+
 /**
- * Empty state of a conversation: mascot, greeting, composer and suggested questions. Visual only
- * for now: nothing is sent.
+ * Mascot, greeting and intro line of an empty conversation. The greeting and intro rise in one
+ * after the other; the mascot is static.
  */
-function ChatWelcome() {
+function WelcomeIntro({ className, ...props }: Omit<React.ComponentProps<"div">, "children">) {
   return (
-    <div className="flex w-full max-w-164 flex-col items-center md:my-auto">
+    <div className={cn("flex w-full max-w-164 flex-col items-center", className)} {...props}>
+      {/* Not animated here: the image will carry its own animation. */}
       <img src={linaWaving} alt="" className="h-51 w-34 md:h-60 md:w-40" />
-      <h1 className="mt-3 text-center text-[1.75rem] leading-tight font-bold text-foreground md:text-display">
+      <motion.h1
+        {...rise(GREETING_DELAY)}
+        className="mt-3 text-center text-[1.75rem] leading-tight font-bold text-foreground md:text-display"
+      >
         Olá, eu sou a Lina
-      </h1>
-      <p className="mt-2 text-center text-body text-muted-foreground md:text-[1.125rem]">
+      </motion.h1>
+      <motion.p
+        {...rise(INTRO_DELAY)}
+        className="mt-2 text-center text-body text-muted-foreground md:text-[1.125rem]"
+      >
         Posso ajudar com dúvidas sobre os documentos.
-      </p>
-      <TextField className="mt-8.5 w-full" />
+      </motion.p>
+    </div>
+  );
+}
+
+/** Suggested questions; picking one sends it right away. */
+function WelcomeSuggestions({
+  className,
+  onSelect,
+  ...props
+}: Omit<React.ComponentProps<"div">, "children" | "onSelect"> & {
+  onSelect: (question: string) => void;
+}) {
+  return (
+    <div className={cn("flex w-full max-w-164 flex-col", className)} {...props}>
       <section
         aria-labelledby="chat-suggestions-label"
-        className="mt-3 flex flex-col items-center gap-2"
+        className="mt-8 flex flex-col items-center gap-2"
       >
-        <h2
+        <motion.h2
+          {...rise(SUGGESTIONS_DELAY, 8)}
           id="chat-suggestions-label"
           className="text-xs font-bold text-muted-foreground uppercase"
         >
           Exemplos de perguntas
-        </h2>
+        </motion.h2>
         <ul className="flex flex-wrap justify-center gap-2">
-          {suggestions.map((suggestion) => (
-            <li key={suggestion}>
-              <Button variant="glass" size="s">
-                <Icon icon={FileText} size="s" />
-                {suggestion}
-              </Button>
-            </li>
+          {suggestions.map((suggestion, index) => (
+            <motion.li
+              key={suggestion}
+              {...rise(SUGGESTIONS_DELAY + ENTRANCE_STEP * (index + 1), 8)}
+            >
+              <motion.div {...liftProps} className="inline-flex">
+                <Button variant="glass" size="s" onClick={() => onSelect(suggestion)}>
+                  <Icon icon={FileText} size="s" />
+                  {suggestion}
+                </Button>
+              </motion.div>
+            </motion.li>
           ))}
         </ul>
       </section>
@@ -50,4 +83,4 @@ function ChatWelcome() {
   );
 }
 
-export { ChatWelcome };
+export { WelcomeIntro, WelcomeSuggestions };

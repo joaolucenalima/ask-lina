@@ -1,6 +1,6 @@
 import { RouterProvider, createRouter } from "@tanstack/react-router";
 import ReactDOM from "react-dom/client";
-import { getTodayIsoDate, isValidIsoDate } from "@/modules/documents";
+import { getTodayIsoDate, isValidIsoDate } from "@/shared/lib/date";
 
 import { routeTree } from "./routeTree.gen";
 

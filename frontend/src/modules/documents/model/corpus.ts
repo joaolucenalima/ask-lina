@@ -1,3 +1,5 @@
+import { isValidIsoDate } from "@/shared/lib/date";
+
 export type DocumentItem = {
   number: string;
   title: string;
@@ -50,15 +52,6 @@ function readField(frontmatter: string, name: string): string {
 
   const value = line.slice(name.length + 2).trim();
   return value.startsWith('"') && value.endsWith('"') ? value.slice(1, -1) : value;
-}
-
-export function isValidIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function readDate(frontmatter: string, name: string): string | null {
@@ -114,15 +107,6 @@ function parseDocument(fileName: string, rawContent: string): CorpusDocument {
     fileName,
     items,
   };
-}
-
-export function getTodayIsoDate(): string {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
 }
 
 let documentsPromise: Promise<CorpusDocument[]> | undefined;

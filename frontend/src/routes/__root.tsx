@@ -1,6 +1,7 @@
 import { HeadContent, Outlet, createRootRouteWithContext } from "@tanstack/react-router";
 import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 
+import { MotionProvider } from "@/app/providers/motion-provider";
 import { ThemeProvider } from "@/app/providers/theme-provider";
 
 import "@/app/styles/index.css";
@@ -40,7 +41,9 @@ function RootComponent() {
         disableTransitionOnChange
         storageKey="lina-theme"
       >
-        <Outlet />
+        <MotionProvider>
+          <Outlet />
+        </MotionProvider>
       </ThemeProvider>
       <TanStackRouterDevtools position="bottom-left" />
     </>

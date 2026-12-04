@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -52,6 +52,35 @@ describe("DateField", () => {
     expect(screen.getByLabelText("Data de referência")).toHaveValue("28/10/2026");
     rerender(<DateField value="2027-01-15" onValueChange={() => {}} />);
     expect(screen.getByLabelText("Data de referência")).toHaveValue("15/01/2027");
+  });
+
+  it("opens the native picker from the calendar button and applies the picked date", async () => {
+    const showPicker = vi.fn();
+    Object.defineProperty(HTMLInputElement.prototype, "showPicker", {
+      configurable: true,
+      value: showPicker,
+    });
+    const onChange = vi.fn();
+    const { container } = render(<Harness onChange={onChange} />);
+    await userEvent.click(screen.getByRole("button", { name: "Abrir calendário" }));
+    expect(showPicker).toHaveBeenCalledTimes(1);
+    const native = container.querySelector<HTMLInputElement>('input[type="date"]')!;
+    expect(native).toHaveAttribute("tabindex", "-1");
+    fireEvent.change(native, { target: { value: "2026-12-03" } });
+    expect(screen.getByLabelText("Data de referência")).toHaveValue("03/12/2026");
+    expect(onChange).toHaveBeenLastCalledWith("2026-12-03");
+    delete (HTMLInputElement.prototype as { showPicker?: unknown }).showPicker;
+  });
+
+  it("falls back to focusing the text field without showPicker", async () => {
+    render(<Harness onChange={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Abrir calendário" }));
+    expect(screen.getByLabelText("Data de referência")).toHaveFocus();
+  });
+
+  it("disables the calendar button when the field is disabled", () => {
+    render(<DateField value={null} onValueChange={() => {}} disabled />);
+    expect(screen.getByRole("button", { name: "Abrir calendário" })).toBeDisabled();
   });
 
   it("parses and formats helpers", () => {

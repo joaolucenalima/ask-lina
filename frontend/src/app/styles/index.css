@@ -260,3 +260,17 @@
     --duration-open: 0ms;
   }
 }
+
+/* Typing dots: each dot hops up and darkens in turn (delays set per dot in TypingIndicator). */
+@keyframes typing-dot-hop {
+  0%,
+  45%,
+  100% {
+    transform: translateY(0);
+    background-color: color-mix(in srgb, var(--color-text-muted) 55%, transparent);
+  }
+  20% {
+    transform: translateY(-4px);
+    background-color: var(--color-text);
+  }
+}

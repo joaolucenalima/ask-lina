@@ -10,6 +10,10 @@ type AppShellProps = {
   referenceDate: string;
   section?: "conversation" | "documents";
   showDocumentsMenu?: boolean;
+  /** Conversation section: when given, the header date pill opens the date picker. */
+  onReferenceDateChange?: (referenceDate: string) => void;
+  /** Called by "Nova conversa" in the sidebar. */
+  onNewConversation?: () => void;
   children: React.ReactNode;
 };
 
@@ -21,19 +25,26 @@ function AppShell({
   referenceDate,
   section = "conversation",
   showDocumentsMenu = true,
+  onReferenceDateChange,
+  onNewConversation,
   children,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = React.useState(false);
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const renderNavLink = ({ id }: { id: SidebarNavId; href: string }) => {
-    if (id === "conversation") return <Link to="/" />;
+    if (id === "conversation") return <Link to="/" search={{ date: referenceDate }} />;
     if (id === "documents") {
       return <Link to="/documentos" search={{ date: referenceDate }} />;
     }
 
     return <button type="button" aria-disabled data-disabled="" />;
   };
-  const nav = { current: section, renderNavLink, recentsState: "empty" } as const;
+  const nav = {
+    current: section,
+    renderNavLink,
+    recentsState: "empty",
+    onNewConversation,
+  } as const;
 
   return (
     <div className="flex h-dvh gap-8 md:p-6 md:pr-0">
@@ -52,7 +63,11 @@ function AppShell({
         }
       >
         {section === "conversation" ? (
-          <ChatHeader referenceDate={referenceDate} onOpenMenu={() => setDrawerOpen(true)} />
+          <ChatHeader
+            referenceDate={referenceDate}
+            onReferenceDateChange={onReferenceDateChange}
+            onOpenMenu={() => setDrawerOpen(true)}
+          />
         ) : showDocumentsMenu ? (
           <Button
             variant="icon"
@@ -74,7 +89,7 @@ function AppShell({
           className={
             section === "documents"
               ? `flex min-h-0 flex-1 flex-col items-center overflow-y-auto pb-6 ${showDocumentsMenu ? "pt-16 md:pt-0" : ""}`
-              : "flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-3 pt-5 pb-6 md:px-0 md:pt-0"
+              : "flex min-h-0 flex-1 flex-col items-center px-3 pt-5 pb-6 md:px-0 md:pt-0"
           }
         >
           {section === "documents" ? (

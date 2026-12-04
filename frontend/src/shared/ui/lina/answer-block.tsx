@@ -33,7 +33,7 @@ const bubbleClasses =
  * Lina answer bubble (max 704px, top-left corner square). `status` picks the variant:
  * `answered`, `sources-kept`, `escalated` (all render `text` + optional `sources`), `draft`
  * (streaming: live region plus typing dots after the text), `incomplete` ("A resposta foi
- * interrompida." + retry) and `pending` (small bubble, no text yet). Only the fixed UI strings
+ * interrompida." + retry) and `pending` ("Lina" header and the preparing line, no text yet). Only the fixed UI strings
  * are built in; the prose is always a prop.
  */
 function AnswerBlock({
@@ -59,11 +59,12 @@ function AnswerBlock({
         className={cn("flex w-full max-w-(--width-reading) flex-col items-start gap-1", className)}
         {...props}
       >
-        <div className={cn(bubbleClasses, "flex items-center gap-1 py-1 pl-1")}>
-          <TypingIndicator />
-          <span className="pr-1 text-small text-muted-foreground">
-            A Lina está preparando a resposta…
-          </span>
+        <div className={cn(bubbleClasses, "flex flex-col gap-1")}>
+          <p className="text-small font-bold">Lina</p>
+          <div className="flex items-center gap-2">
+            <span className="text-small text-muted-foreground italic">Lina está pensando</span>
+            <TypingIndicator announce={false} className="pl-1.5" />
+          </div>
         </div>
       </article>
     );
@@ -92,7 +93,7 @@ function AnswerBlock({
           {traceId ? <span className="text-muted-foreground">· trace {traceId}</span> : null}
         </p>
         {text || draft ? (
-          <p className="text-body whitespace-pre-wrap [overflow-wrap:anywhere]">
+          <p className="text-body whitespace-pre-wrap wrap-anywhere">
             {text}
             {draft ? <TypingIndicator className="ml-1 px-0 py-0 align-middle" /> : null}
           </p>

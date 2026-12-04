@@ -55,7 +55,7 @@ type DateFieldProps = Omit<
  * "Data de referência" field: a `dd/mm/aaaa` masked text input (digits only, slashes inserted)
  * with a calendar glyph. Controlled by an ISO value; typing a real date emits it, anything
  * else emits null. An incomplete text is flagged on blur, an impossible date at once. Input
- * fields use `--color-border` (not the glass stroke) per product decision. No popup picker.
+ * fields use `--color-border` (not the glass stroke) per product decision. The calendar icon is a button that opens the browser's native date picker.
  */
 function DateField({
   className,
@@ -75,6 +75,8 @@ function DateField({
   const helperId = `${id}-helper`;
   const [text, setText] = React.useState(() => formatIsoDate(value));
   const [touched, setTouched] = React.useState(false);
+  const textRef = React.useRef<HTMLInputElement>(null);
+  const nativeRef = React.useRef<HTMLInputElement>(null);
 
   // Follow external changes of `value` without discarding a half-typed text (which maps to null).
   React.useEffect(() => {
@@ -86,6 +88,18 @@ function DateField({
   if (!error && text) {
     if (parsed.complete && !parsed.iso) error = MISSING_DATE_ERROR;
     else if (!parsed.complete && touched) error = FORMAT_ERROR;
+  }
+  const message = error ?? helper;
+
+  function openCalendar() {
+    const native = nativeRef.current;
+    try {
+      if (!native || typeof native.showPicker !== "function") throw new Error("no showPicker");
+      native.showPicker();
+    } catch {
+      // Unsupported or not allowed (e.g. cross-origin iframe): fall back to typing.
+      textRef.current?.focus();
+    }
   }
 
   return (
@@ -105,6 +119,7 @@ function DateField({
         )}
       >
         <input
+          ref={textRef}
           id={id}
           type="text"
           inputMode="numeric"
@@ -114,7 +129,7 @@ function DateField({
           placeholder={placeholder}
           value={text}
           aria-invalid={error ? true : undefined}
-          aria-describedby={helperId}
+          aria-describedby={message ? helperId : undefined}
           onChange={(event) => {
             const next = maskDate(event.target.value);
             setText(next);
@@ -128,23 +143,50 @@ function DateField({
           className="min-w-0 flex-1 bg-transparent text-small text-foreground outline-none placeholder:text-placeholder disabled:text-disabled disabled:placeholder:text-disabled"
           {...props}
         />
-        <Icon
-          icon={CalendarBlank}
-          size="m"
-          className={disabled ? "text-disabled" : "text-muted-foreground"}
-        />
+        <span className="relative inline-flex shrink-0">
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label="Abrir calendário"
+            onClick={openCalendar}
+            className={cn(
+              "focus-ring inline-flex cursor-pointer items-center justify-center rounded-full disabled:cursor-not-allowed",
+              disabled ? "text-disabled" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Icon icon={CalendarBlank} size="m" />
+          </button>
+          {/* Hidden native input: only provides the browser's date picker, anchored under the icon. */}
+          <input
+            ref={nativeRef}
+            type="date"
+            tabIndex={-1}
+            aria-hidden
+            disabled={disabled}
+            value={parsed.iso ?? ""}
+            onChange={(event) => {
+              const iso = event.target.value;
+              if (!iso) return;
+              setText(formatIsoDate(iso));
+              onValueChange(iso);
+            }}
+            className="pointer-events-none absolute inset-0 size-full opacity-0"
+          />
+        </span>
       </div>
-      <p
-        id={helperId}
-        role={error ? "alert" : undefined}
-        className={cn(
-          "flex items-center gap-1 px-6 text-caption",
-          error ? "text-error" : "text-muted-foreground",
-        )}
-      >
-        {error ? <Icon icon={WarningCircle} size="s" /> : null}
-        <span>{error ?? helper}</span>
-      </p>
+      {message ? (
+        <p
+          id={helperId}
+          role={error ? "alert" : undefined}
+          className={cn(
+            "flex items-center gap-1 px-6 text-caption",
+            error ? "text-error" : "text-muted-foreground",
+          )}
+        >
+          {error ? <Icon icon={WarningCircle} size="s" /> : null}
+          <span>{message}</span>
+        </p>
+      ) : null}
     </div>
   );
 }

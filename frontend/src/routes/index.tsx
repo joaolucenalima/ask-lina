@@ -1,23 +1,33 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { z } from "zod";
 import { AppShell } from "@/app/layouts/app-shell";
-import { ChatWelcome } from "@/modules/chat";
+import { ChatConversation, useConversation } from "@/modules/chat";
+import { getTodayIsoDate } from "@/shared/lib/date";
+
+const searchSchema = z.object({ date: z.iso.date().optional().catch(undefined) });
 
 export const Route = createFileRoute("/")({
+  validateSearch: (search) => searchSchema.parse(search),
   component: HomeComponent,
 });
 
-/** Local date as ISO `yyyy-mm-dd` (placeholder until the reference date lives in the URL). */
-function todayIso() {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${now.getFullYear()}-${month}-${day}`;
-}
-
 function HomeComponent() {
+  const { date } = Route.useSearch();
+  const referenceDate = date ?? getTodayIsoDate();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const conversation = useConversation();
+
   return (
-    <AppShell referenceDate={todayIso()}>
-      <ChatWelcome />
+    <AppShell
+      referenceDate={referenceDate}
+      onReferenceDateChange={(next) =>
+        // Replace: the date is a view setting, and Back must not step through dates while the
+        // in-memory conversation stays as it is.
+        void navigate({ search: { date: next }, replace: true })
+      }
+      onNewConversation={conversation.reset}
+    >
+      <ChatConversation conversation={conversation} referenceDate={referenceDate} />
     </AppShell>
   );
 }
