@@ -1,11 +1,11 @@
 import { useRender } from "@base-ui/react/use-render";
 import {
+  Bug,
   CaretLeft,
   CaretRight,
   ChatCircle,
   FileText,
   Info,
-  Path,
   Plus,
   X,
   type Icon as PhosphorIcon,
@@ -95,12 +95,12 @@ function SidebarItem({
   });
 }
 
-type SidebarNavId = "conversation" | "documents" | "trace";
+type SidebarNavId = "conversation" | "documents" | "traces";
 
 const navEntries: { id: SidebarNavId; label: string; icon: PhosphorIcon; href: string }[] = [
   { id: "conversation", label: "Conversa", icon: ChatCircle, href: "/" },
   { id: "documents", label: "Documentos", icon: FileText, href: "/documentos" },
-  { id: "trace", label: "Trace", icon: Path, href: "/trace" },
+  { id: "traces", label: "Traces", icon: Bug, href: "/traces" },
 ];
 
 type SidebarRecent = {
@@ -307,7 +307,7 @@ type SidebarProps = SidebarContentProps &
 
 /**
  * Desktop sidebar: Lina header with collapse toggle, "Nova conversa", Conversa / Documentos /
- * Trace navigation, recents (open state only), the fictitious-environment notice and the theme
+ * Traces navigation, recents (open state only), the fictitious-environment notice and the theme
  * switch. Fills the height of its container.
  */
 function Sidebar({

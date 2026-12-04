@@ -4,9 +4,10 @@ traces and health."""
 from __future__ import annotations
 
 import math
-from collections.abc import AsyncIterable
-from datetime import date
-from typing import Annotated
+from collections.abc import AsyncIterable, Callable
+from datetime import date, datetime
+from functools import partial
+from typing import Annotated, Any, Literal
 
 import redis
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
@@ -31,10 +32,12 @@ from app.api.schemas import (
     SessionMessage,
     SessionMessagesResponse,
     SessionsResponse,
+    TraceListItem,
+    TraceListResponse,
 )
 from app.api.sse import chat_events
 from app.config import Settings
-from app.observability.tracing import TraceEvent, TraceStore
+from app.observability.tracing import TraceDigest, TraceEvent, TraceStore
 from app.retrieval.catalog import DocumentCatalog
 
 router = APIRouter()
@@ -48,6 +51,8 @@ ItemNumber = Annotated[str, Path(pattern=r"^\d+\.\d+$", description="item no for
 
 HISTORY_UNAVAILABLE = "O histórico de conversas está indisponível agora. Tente de novo em instantes."
 NOT_FOUND = "Conversa não encontrada."
+TRACE_SCAN_LIMIT = 2000  # newest traces read from the JSONL files when local traces are on
+SESSIONS_SCANNED = 200  # conversations read per listing (the sidebar caps at 200 too)
 
 UNAVAILABLE = {
     "no_api_key": "A Lina não está disponível: configure ANTHROPIC_API_KEY em backend/.env.",
@@ -160,6 +165,7 @@ def health(request: Request) -> HealthResponse:
         agent=_agent_status(request),
         history="ok" if _memory(request).ping() else "unavailable",
         corpus_version=agent.corpus_version if agent else None,
+        local_traces=_settings(request).api_local_traces,
     )
 
 
@@ -273,13 +279,177 @@ def escalations(
     return EscalationsResponse(tickets=store.list(limit))
 
 
-@router.get("/api/traces/{trace_id}")
-def get_trace(trace_id: TraceId, request: Request) -> TraceResponse:
-    """Every recorded event of one question, in order (personal data already masked)."""
+def _owner_turns(
+    memory: ConversationMemory, owner: str, session_id: str | None = None
+) -> list[tuple[datetime, int, Any, Any]]:
+    """(created_at, position, summary, turn) of every turn with a trace in the owner's own
+    conversations. Raises redis.RedisError; the source of "whose trace is it"."""
+    rows: list[tuple[datetime, int, Any, Any]] = []
+    for summary in memory.sessions(owner, SESSIONS_SCANNED):
+        if session_id and summary.session_id != session_id:
+            continue
+        for position, turn in enumerate(memory.messages(summary.session_id)):
+            if (turn.payload or {}).get("trace_id"):
+                rows.append((turn.created_at, position, summary, turn))
+    return rows
+
+
+def _no_owner(memory: ConversationMemory, owner: str, origin: str, session_id: str | None) -> bool:
+    """A trace that nobody's conversation holds: a CLI/eval run, or an API call with no
+    session. A trace of a session claimed by another owner is never one of these."""
+    if session_id:
+        holder = memory.owner_of(session_id)
+        if holder is not None and holder != owner:
+            return False
+    return origin != "api" or not session_id
+
+
+def _local_origin(origin: str) -> Literal["api", "cli", "eval"]:
+    return "cli" if origin == "cli" else "eval" if origin == "eval" else "api"
+
+
+@router.get("/api/traces")
+def list_traces(
+    request: Request,
+    response: Response,
+    owner: Owner,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    action: Annotated[
+        Literal["answer", "abstain_and_escalate", "keep_sources"] | None,
+        Query(description="Só um desfecho."),
+    ] = None,
+    session_id: Annotated[
+        str | None, Query(pattern=SESSION_ID.pattern, description="Só uma conversa.")
+    ] = None,
+    q: Annotated[
+        str | None, Query(max_length=200, description="Trecho da pergunta ou do trace_id.")
+    ] = None,
+    since: Annotated[date | None, Query(description="A partir desta data (inclusive).")] = None,
+    until: Annotated[date | None, Query(description="Até esta data (inclusive).")] = None,
+    origin: Annotated[
+        Literal["chat", "api", "cli", "eval"] | None, Query(description="Só uma origem.")
+    ] = None,
+) -> TraceListResponse:
+    """Questions of the caller's own conversations (owner cookie), newest first. The trace
+    files have no owner, so the list is built from the conversations in Redis, never from the
+    trace directory. With `LINA_API_LOCAL_TRACES` (dev) it also lists the traces that belong
+    to nobody (CLI, evals, API without a session), read from the newest `TRACE_SCAN_LIMIT`
+    traces of the daily files, never those of another owner's conversation."""
+    response.headers["Cache-Control"] = "private, no-store"
+    memory = _memory(request)
     store = _trace_store(request)
+    local = _settings(request).api_local_traces
+    needle = q.strip().lower() if q else ""
+
+    def keep(when: datetime, question: str, trace_id: str, kind: str, act: str | None) -> bool:
+        return (
+            (not action or act == action)
+            and (not origin or kind == origin)
+            and (not since or when.date() >= since)
+            and (not until or when.date() <= until)
+            and (not needle or needle in question.lower() or needle in trace_id)
+        )
+
+    # (created_at, position, builder): items are only built, and enriched, for the page.
+    rows: list[tuple[datetime, int, Callable[[], TraceListItem]]] = []
+    try:
+        owned = _owner_turns(memory, owner, session_id)
+        owned_ids = {row[3].payload["trace_id"] for row in owned}
+        for created_at, position, summary, turn in owned:
+            trace_id = turn.payload["trace_id"]
+            if keep(created_at, turn.question, trace_id, "chat", turn.action):
+                rows.append((created_at, position, partial(
+                    _owner_item, store, summary, turn, created_at
+                )))
+        if local and store is not None:
+            for digest in store.scan(TRACE_SCAN_LIMIT):
+                if digest.trace_id in owned_ids or digest.action is None:
+                    continue
+                if session_id and digest.session_id != session_id:
+                    continue
+                if not _no_owner(memory, owner, digest.origin, digest.session_id):
+                    continue
+                kind = _local_origin(digest.origin)
+                when = digest.ts.astimezone().replace(tzinfo=None)
+                if keep(when, digest.question, digest.trace_id, kind, digest.action):
+                    rows.append((when, 0, partial(_local_item, digest, kind, when)))
+    except redis.RedisError:
+        raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
+    # created_at has 1 s resolution: the turn's position keeps a conversation's turns in order.
+    rows.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    items = [build() for _, _, build in rows[offset : offset + limit]]
+    return TraceListResponse(total=len(rows), limit=limit, offset=offset, traces=items,
+                             local_traces=local)
+
+
+def _owner_item(
+    store: TraceStore | None, summary: Any, turn: Any, created_at: datetime
+) -> TraceListItem:
+    payload = turn.payload
+    stored = payload.get("answer") or {}
+    final_data = _final_data(store, payload["trace_id"])
+    usage = final_data.get("usage") if final_data else None
+    return TraceListItem(
+        trace_id=payload["trace_id"], question=turn.question,
+        session_id=summary.session_id, session_title=summary.title, origin="chat",
+        action=turn.action, escalation_category=stored.get("escalation_category"),
+        reference_date=turn.reference_date, created_at=created_at,
+        cache_hit=bool(payload.get("cache_hit", False)),
+        latency_ms=final_data.get("latency_ms") if final_data else None,
+        tokens_total=sum(usage.values()) if usage else None,
+        tokens_cached=usage.get("cache_read_input_tokens", 0) if usage else None,
+    )
+
+
+def _local_item(digest: TraceDigest, kind: str, when: datetime) -> TraceListItem:
+    return TraceListItem(
+        trace_id=digest.trace_id, question=digest.question, session_id=digest.session_id,
+        session_title="", origin=kind,  # type: ignore[arg-type]
+        action=digest.action or "", escalation_category=digest.escalation_category,
+        reference_date=date.fromisoformat(digest.reference_date) if digest.reference_date
+        else when.date(),
+        created_at=when, cache_hit=digest.cache_hit, latency_ms=digest.latency_ms,
+        tokens_total=digest.tokens_total, tokens_cached=digest.tokens_cached,
+    )
+
+
+def _final_data(store: TraceStore | None, trace_id: str) -> dict[str, Any] | None:
+    """`answer.final` of a trace (latency and usage), or None if the trace is gone."""
     if store is None:
-        raise HTTPException(status_code=404, detail="tracing desativado")
-    events = store.find(trace_id)
+        return None
+    for event in store.find(trace_id):
+        if event.event == "answer.final":
+            return event.data
+    return None
+
+
+@router.get("/api/traces/{trace_id}")
+def get_trace(
+    trace_id: TraceId, request: Request, response: Response, owner: Owner
+) -> TraceResponse:
+    """Every recorded event of one question, in order (personal data already masked). Only
+    for the owner of the conversation that holds the question: anyone else gets the same 404
+    as for a trace that does not exist. With `LINA_API_LOCAL_TRACES` (dev) a trace that
+    belongs to nobody also opens."""
+    response.headers["Cache-Control"] = "private, no-store"
+    memory = _memory(request)
+    store = _trace_store(request)
+    events: list[TraceEvent] = []
+    try:
+        if any(
+            row[3].payload["trace_id"] == trace_id for row in _owner_turns(memory, owner)
+        ):
+            events = store.find(trace_id) if store is not None else []
+        elif _settings(request).api_local_traces and store is not None:
+            found = store.find(trace_id)
+            start = next((e for e in found if e.event == "trace.start"), None)
+            if start is not None and _no_owner(
+                memory, owner, str(start.data.get("origin") or ""), start.data.get("session_id")
+            ):
+                events = found
+    except redis.RedisError:
+        raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
     if not events:
         raise HTTPException(status_code=404, detail="trace não encontrado")
     return TraceResponse(trace_id=trace_id, events=events)

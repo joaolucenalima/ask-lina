@@ -42,6 +42,7 @@ class HealthResponse(BaseModel):
     agent: AgentStatus
     history: HistoryStatus
     corpus_version: str | None
+    local_traces: bool = False
 
 
 class DocumentsResponse(BaseModel):
@@ -109,3 +110,32 @@ class SessionMessagesResponse(BaseModel):
     title: str
     expires_at: datetime | None  # the conversation disappears then, unless a new message comes
     messages: list[SessionMessage]
+
+
+class TraceListItem(BaseModel):
+    """One question of the caller's conversations, as a row of the traces table."""
+
+    trace_id: str
+    question: str
+    # None for traces with no conversation (CLI, evals, API without a session).
+    session_id: str | None
+    session_title: str
+    # chat = a turn of one of the caller's conversations; the rest come from `trace.start`.
+    origin: Literal["chat", "api", "cli", "eval"]
+    action: str
+    escalation_category: str | None
+    reference_date: date
+    created_at: datetime
+    cache_hit: bool
+    # From the trace file (answer.final); None when the trace was pruned or tracing is off.
+    latency_ms: int | None
+    tokens_total: int | None
+    tokens_cached: int | None
+
+
+class TraceListResponse(BaseModel):
+    total: int  # rows matching the filters, before pagination
+    local_traces: bool = False  # the server also lists traces with no owner (dev flag)
+    limit: int
+    offset: int
+    traces: list[TraceListItem]

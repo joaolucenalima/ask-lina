@@ -8,9 +8,8 @@ export function isValidIsoDate(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-/** Local date as ISO `yyyy-mm-dd`. */
-export function getTodayIsoDate(): string {
-  const today = new Date();
+/** Local date (default: today) as ISO `yyyy-mm-dd`. */
+export function getTodayIsoDate(today: Date = new Date()): string {
   const year = today.getFullYear();
   const month = String(today.getMonth() + 1).padStart(2, "0");
   const day = String(today.getDate()).padStart(2, "0");

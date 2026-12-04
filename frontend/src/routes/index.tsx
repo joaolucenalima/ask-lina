@@ -182,6 +182,7 @@ function ConversationView({
       <div className="flex min-h-0 w-full max-w-220 flex-1 justify-center">
         <ChatConversation
           bootstrapping={state === "loading"}
+          animateWelcome={!savedSession && entries === undefined}
           conversation={conversation}
           referenceDate={referenceDate}
           selectedSourceId={panelOpen ? source : undefined}

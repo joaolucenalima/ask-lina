@@ -227,7 +227,7 @@ def test_chat_without_agent_is_503(settings: Settings) -> None:
     assert response.status_code == 503
     assert client.get("/health").json() == {
         "status": "ok", "tracing": True, "agent": "not_loaded", "history": "ok",
-        "corpus_version": None,
+        "corpus_version": None, "local_traces": False,
     }
 
 
@@ -678,3 +678,159 @@ def test_version_requires_reference_date(index: CorpusIndex, settings: Settings)
     client, _ = make_client(index, settings, [])
 
     assert client.get("/api/documents/regulamento/versions/1.0").status_code == 422
+
+
+# --- traces listing (own conversations only) ---------------------------------------------------
+
+
+def test_trace_listing_is_limited_to_my_conversations(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    ana, bia, _ = two_people(index, settings, answered() + answered() + answered())
+    mine = [sse(ask(ana, q, session_id=sid).text)[-1][1]["trace_id"]
+            for q, sid in ((QUESTION, "conversa-ana"), ("Outra pergunta sobre prazo?", "conversa-ana2"))]
+    theirs = sse(ask(bia, "Pergunta da Bia sobre reclamações", session_id="conversa-bia").text)[-1][1]
+
+    body = ana.get("/api/traces").json()
+
+    assert body["total"] == 2 and body["limit"] == 20 and body["offset"] == 0
+    assert [t["trace_id"] for t in body["traces"]] == mine[::-1]  # newest first
+    assert theirs["trace_id"] not in {t["trace_id"] for t in body["traces"]}
+    first = body["traces"][1]
+    assert first["question"] == QUESTION and first["session_id"] == "conversa-ana"
+    assert first["session_title"] == QUESTION and first["action"] == "answer"
+    assert first["latency_ms"] is not None and first["tokens_total"] is not None
+    assert [t["trace_id"] for t in bia.get("/api/traces").json()["traces"]] == [theirs["trace_id"]]
+    assert ana.get("/api/traces").headers["cache-control"] == "private, no-store"
+
+
+def test_trace_listing_filters_and_paginates(index: CorpusIndex, settings: Settings) -> None:
+    client, _ = make_client(index, settings, answered() + answered() + answered())
+    ids = [sse(ask(client, q, session_id=sid).text)[-1][1]["trace_id"]
+           for q, sid in ((QUESTION, "s-a"), ("Segunda pergunta", "s-a"), ("Terceira", "s-b"))]
+
+    page = client.get("/api/traces", params={"limit": 2, "offset": 2}).json()
+    assert page["total"] == 3 and len(page["traces"]) == 1
+    assert page["traces"][0]["trace_id"] in ids
+    both = client.get("/api/traces", params={"session_id": "s-a"}).json()["traces"]
+    assert [t["trace_id"] for t in both] == [ids[1], ids[0]]  # newest first inside a conversation
+    assert client.get("/api/traces", params={"session_id": "s-b"}).json()["total"] == 1
+    assert client.get("/api/traces", params={"q": "segunda"}).json()["total"] == 1
+    assert client.get("/api/traces", params={"q": ids[2][:6]}).json()["total"] == 1
+    assert client.get("/api/traces", params={"action": "abstain_and_escalate"}).json()["total"] == 0
+    assert client.get("/api/traces", params={"since": "2999-01-01"}).json()["total"] == 0
+    assert client.get("/api/traces", params={"until": "2000-01-01"}).json()["total"] == 0
+    assert client.get("/api/traces", params={"limit": 0}).status_code == 422
+    assert client.get("/api/traces", params={"action": "x"}).status_code == 422
+
+
+def test_trace_listing_without_conversations_is_empty_and_redis_down_is_503(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    client, _ = make_client(index, settings, answered())
+    assert client.get("/api/traces").json()["traces"] == []
+
+    dead = ConversationMemory(redis_client("redis://127.0.0.1:1/0", 0.2))
+    down, _ = make_client(index, settings, answered(), memory=dead)
+    assert down.get("/api/traces").status_code == 503
+
+
+def test_trace_detail_opens_only_for_the_conversation_owner(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    ana, bia, _ = two_people(index, settings, answered())
+    trace_id = sse(ask(ana, session_id="conversa-ana").text)[-1][1]["trace_id"]
+
+    mine = ana.get(f"/api/traces/{trace_id}")
+    assert mine.status_code == 200 and mine.json()["trace_id"] == trace_id
+    assert mine.headers["cache-control"] == "private, no-store"
+    # Someone else, and a browser without any cookie, get the same 404 as for a missing trace.
+    missing = bia.get("/api/traces/000000000000")
+    other = bia.get(f"/api/traces/{trace_id}")
+    assert other.status_code == 404 and other.json() == missing.json()
+    assert TestClient(ana.app).get(f"/api/traces/{trace_id}").status_code == 404
+    assert ana.get("/api/traces/000000000000").status_code == 404
+    assert ana.get("/api/traces/not-a-trace").status_code == 422
+
+
+def test_trace_detail_fails_closed_when_redis_is_down(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    dead = ConversationMemory(redis_client("redis://127.0.0.1:1/0", 0.2))
+    client, _ = make_client(index, settings, answered(), memory=dead)
+
+    assert client.get("/api/traces/7a39c2f4b801").status_code == 503
+
+
+# --- traces with no owner (dev flag) -----------------------------------------------------------
+
+
+def run_outside_the_api(agent: LinaAgent, origin: str, session_id: str | None = None) -> str:
+    """A question asked by the CLI or an eval: same trace store, no owner cookie."""
+    other = LinaAgent(
+        agent.index, client=FakeClient(answered()), settings=agent.settings, origin=origin,
+        traces=agent.traces,
+    )
+    return other.answer(QUESTION, date(2026, 10, 28), session_id=session_id).trace.trace_id
+
+
+def local_setup(
+    index: CorpusIndex, settings: Settings, local: bool
+) -> tuple[TestClient, TestClient, dict[str, str]]:
+    cfg = settings.model_copy(update={"api_local_traces": local})
+    ana, bia, agent = two_people(index, cfg, answered() + answered() + answered())
+    ids = {
+        "chat": sse(ask(ana, session_id="conversa-ana").text)[-1][1]["trace_id"],
+        "cli": run_outside_the_api(agent, "cli"),
+        "eval": run_outside_the_api(agent, "eval"),
+        "bia": sse(ask(bia, "Pergunta da Bia", session_id="conversa-bia").text)[-1][1]["trace_id"],
+    }
+    return ana, bia, ids
+
+
+def test_flag_off_neither_lists_nor_opens_traces_without_owner(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    ana, _, ids = local_setup(index, settings, local=False)
+
+    body = ana.get("/api/traces").json()
+    assert [t["trace_id"] for t in body["traces"]] == [ids["chat"]]
+    assert body["local_traces"] is False and body["traces"][0]["origin"] == "chat"
+    assert ana.get(f"/api/traces/{ids['cli']}").status_code == 404
+    assert ana.get("/health").json()["local_traces"] is False
+
+
+def test_flag_on_lists_and_opens_cli_and_eval_but_not_another_owners_sessions(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    ana, bia, ids = local_setup(index, settings, local=True)
+
+    body = ana.get("/api/traces").json()
+    found = {t["trace_id"]: t for t in body["traces"]}
+    assert set(found) == {ids["chat"], ids["cli"], ids["eval"]}  # never Bia's session
+    assert body["local_traces"] is True and body["total"] == 3
+    assert found[ids["cli"]]["origin"] == "cli" and found[ids["cli"]]["session_id"] is None
+    assert found[ids["eval"]]["origin"] == "eval"
+    assert found[ids["chat"]]["origin"] == "chat"
+    assert found[ids["cli"]]["latency_ms"] is not None
+    # Filter by origin.
+    only = ana.get("/api/traces", params={"origin": "eval"}).json()
+    assert [t["trace_id"] for t in only["traces"]] == [ids["eval"]]
+    assert ana.get("/api/traces", params={"origin": "bogus"}).status_code == 422
+    # Detail: unowned opens for anyone; another owner's conversation stays closed.
+    assert ana.get(f"/api/traces/{ids['cli']}").status_code == 200
+    assert bia.get(f"/api/traces/{ids['eval']}").status_code == 200
+    assert ana.get(f"/api/traces/{ids['bia']}").status_code == 404
+    assert ana.get("/health").json()["local_traces"] is True
+
+
+def test_cli_session_claimed_by_another_owner_stays_private(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    cfg = settings.model_copy(update={"api_local_traces": True})
+    ana, bia, agent = two_people(index, cfg, answered())
+    ask(bia, "Pergunta da Bia", session_id="conversa-bia")
+    stolen = run_outside_the_api(agent, "cli", session_id="conversa-bia")
+
+    assert ana.get(f"/api/traces/{stolen}").status_code == 404
+    assert stolen not in {t["trace_id"] for t in ana.get("/api/traces").json()["traces"]}

@@ -21,12 +21,6 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
         content: "Assistente de compliance — ambiente fictício",
       },
     ],
-    links: [
-      {
-        rel: "icon",
-        href: "/favicon.ico",
-      },
-    ],
   }),
 });
 

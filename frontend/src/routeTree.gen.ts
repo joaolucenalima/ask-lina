@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as TracesRouteImport } from './routes/traces'
 import { Route as DocumentosIndexRouteImport } from './routes/documentos.index'
 import { Route as DocumentosDocVersionRouteImport } from './routes/documentos.$docVersion'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TracesRoute = TracesRouteImport.update({
+  id: '/traces',
+  path: '/traces',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DocumentosIndexRoute = DocumentosIndexRouteImport.update({
@@ -31,30 +37,34 @@ const DocumentosDocVersionRoute = DocumentosDocVersionRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/traces': typeof TracesRoute
   '/documentos/$docVersion': typeof DocumentosDocVersionRoute
   '/documentos/': typeof DocumentosIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/traces': typeof TracesRoute
   '/documentos/$docVersion': typeof DocumentosDocVersionRoute
   '/documentos': typeof DocumentosIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/traces': typeof TracesRoute
   '/documentos/$docVersion': typeof DocumentosDocVersionRoute
   '/documentos/': typeof DocumentosIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/documentos/$docVersion' | '/documentos/'
+  fullPaths: '/' | '/traces' | '/documentos/$docVersion' | '/documentos/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/documentos/$docVersion' | '/documentos'
-  id: '__root__' | '/' | '/documentos/$docVersion' | '/documentos/'
+  to: '/' | '/traces' | '/documentos/$docVersion' | '/documentos'
+  id: '__root__' | '/' | '/traces' | '/documentos/$docVersion' | '/documentos/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  TracesRoute: typeof TracesRoute
   DocumentosDocVersionRoute: typeof DocumentosDocVersionRoute
   DocumentosIndexRoute: typeof DocumentosIndexRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/traces': {
+      id: '/traces'
+      path: '/traces'
+      fullPath: '/traces'
+      preLoaderRoute: typeof TracesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/documentos/': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  TracesRoute: TracesRoute,
   DocumentosDocVersionRoute: DocumentosDocVersionRoute,
   DocumentosIndexRoute: DocumentosIndexRoute,
 }
