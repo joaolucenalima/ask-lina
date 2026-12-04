@@ -77,13 +77,15 @@ function AppShell({
         className={
           section === "documents"
             ? "flex min-w-0 flex-1 flex-col px-5 pt-7 md:px-0 md:pt-4 md:pr-8"
-            : "flex min-w-0 flex-1 flex-col px-5 pt-7 md:px-0 md:pt-3 md:pr-8"
+            : `flex min-w-0 flex-1 flex-col px-5 pt-7 md:px-0 md:pt-3 md:pr-8 ${sideContent ? "min-[72rem]:pr-6 min-[72rem]:pt-0" : ""}`
         }
       >
         <div
-          className={`mx-auto flex min-h-0 min-w-0 w-full flex-1 justify-center ${section === "conversation" ? "max-w-220 gap-6" : ""}`}
+          className={`mx-auto flex min-h-0 min-w-0 w-full flex-1 justify-center ${section === "conversation" ? (sideContent ? "gap-6 min-[72rem]:justify-between" : "max-w-220") : ""}`}
         >
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div
+            className={`flex min-h-0 min-w-0 flex-1 flex-col ${section === "conversation" ? "mx-auto max-w-220" : ""} ${sideContent ? "min-[72rem]:pt-3" : ""}`}
+          >
             {section === "conversation" ? (
               <ChatHeader
                 referenceDate={referenceDate}

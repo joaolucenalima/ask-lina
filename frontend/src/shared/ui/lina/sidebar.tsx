@@ -296,6 +296,8 @@ function SidebarBody({
   );
 }
 
+let sidebarEntranceStarted = false;
+
 type SidebarProps = SidebarContentProps &
   Omit<React.ComponentProps<"aside">, "children"> & {
     /** `open` is 280px wide, `collapsed` 76px (icons only). */
@@ -319,17 +321,27 @@ function Sidebar({
   onRetryRecents,
   onSelectRecent,
   onNewConversation,
+  onAnimationStart,
   ...props
 }: SidebarProps) {
   const collapsed = state === "collapsed";
+  const [shouldAnimate] = React.useState(() => !sidebarEntranceStarted);
   return (
     <aside
       data-slot="sidebar"
       data-state={state}
       aria-label="Barra lateral"
+      onAnimationStart={(event) => {
+        if (event.target === event.currentTarget && event.animationName === "sidebar-enter") {
+          sidebarEntranceStarted = true;
+        }
+
+        onAnimationStart?.(event);
+      }}
       className={cn(
         sheetSurfaceClasses,
         "h-full shrink-0 rounded-large p-[15px] transition-[width] duration-(--duration-open) ease-standard",
+        shouldAnimate && "motion-safe:animate-[sidebar-enter_var(--duration-open)_ease-out]",
         collapsed ? "w-(--sidebar-width-collapsed)" : "w-(--sidebar-width)",
         className,
       )}

@@ -72,7 +72,7 @@ describe("Sidebar", () => {
     rerender(ui("loading"));
     expect(screen.getByText("Carregando conversas")).toBeInTheDocument();
     rerender(ui("error"));
-    expect(screen.getByText("Não consegui carregar suas conversas.")).toBeInTheDocument();
+    expect(screen.getByText("Não foi possível carregar suas conversas.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

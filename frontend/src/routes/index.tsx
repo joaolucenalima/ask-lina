@@ -171,9 +171,10 @@ function ConversationView({
             effectiveFrom={panel.document?.effectiveFrom}
             items={panel.document?.items}
             highlightedItem={panel.source.sources[0]?.item}
+            highlightedVersion={panel.source.sources[0]?.version}
             onClose={closePanel}
             onRetry={panel.retry}
-            className="shrink-0 lg:self-stretch lg:h-full lg:max-h-full"
+            className="shrink-0 min-[72rem]:self-stretch min-[72rem]:h-full min-[72rem]:max-h-full"
           />
         ) : null
       }

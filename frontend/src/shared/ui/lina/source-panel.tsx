@@ -1,3 +1,4 @@
+import { motion } from "motion/react";
 import { X } from "@phosphor-icons/react";
 import * as React from "react";
 import { cn } from "@/shared/lib/utils";
@@ -23,6 +24,7 @@ type SourcePanelProps = {
   items?: SourcePanelItem[];
   /** Item number to highlight and scroll into view (e.g. `5.2`). */
   highlightedItem?: string;
+  highlightedVersion?: string;
   /** Whether the panel is shown. Lets a `sheet` play its exit animation; docked returns `null`. */
   open?: boolean;
   /** Close button, Esc (both variants), overlay tap and swipe down (sheet). */
@@ -31,7 +33,7 @@ type SourcePanelProps = {
   onRetry?: () => void;
   /**
    * `docked` renders an `<aside>` (360px) beside the conversation, non-modal. `sheet` renders a
-   * modal bottom sheet. `auto` (default) picks `docked` from the 1024px breakpoint and `sheet`
+   * modal bottom sheet. `auto` (default) picks `docked` from the 1152px breakpoint and `sheet`
    * below it, following `matchMedia`.
    */
   variant?: SourcePanelVariant;
@@ -40,19 +42,19 @@ type SourcePanelProps = {
   className?: string;
 };
 
-const MD_QUERY = "(min-width: 1024px)";
+const DOCKED_QUERY = "(min-width: 72rem)";
 
 function subscribe(onChange: () => void) {
-  const mql = window.matchMedia(MD_QUERY);
+  const mql = window.matchMedia(DOCKED_QUERY);
   mql.addEventListener("change", onChange);
   return () => mql.removeEventListener("change", onChange);
 }
 
-/** True from the `md` breakpoint up. Defaults to docked when `matchMedia` is unavailable (SSR). */
+/** True when there is room to dock the panel. Defaults to docked when `matchMedia` is unavailable (SSR). */
 function useIsDesktop() {
   return React.useSyncExternalStore(
     subscribe,
-    () => window.matchMedia(MD_QUERY).matches,
+    () => window.matchMedia(DOCKED_QUERY).matches,
     () => true,
   );
 }
@@ -159,16 +161,20 @@ function PanelBody({
   state,
   items,
   highlightedItem,
+  highlightedVersion,
   onRetry,
   showVersions,
-}: Pick<SourcePanelProps, "state" | "items" | "highlightedItem" | "onRetry"> & {
+}: Pick<
+  SourcePanelProps,
+  "state" | "items" | "highlightedItem" | "highlightedVersion" | "onRetry"
+> & {
   showVersions: boolean;
 }) {
   const highlightRef = React.useRef<HTMLElement | null>(null);
 
   React.useEffect(() => {
     highlightRef.current?.scrollIntoView?.({ block: "center" });
-  }, [highlightedItem, state]);
+  }, [highlightedItem, highlightedVersion, state]);
 
   return (
     <div data-slot="source-panel-body" className="flex min-h-0 flex-1 flex-col gap-4">
@@ -192,24 +198,25 @@ function PanelBody({
       ) : (
         <ul className="m-0 flex min-h-0 list-none flex-col gap-2 overflow-y-auto p-0">
           {(items ?? []).map((item) => {
-            const highlighted = item.number === highlightedItem;
+            const excerpts = item.excerpts ?? (item.excerpt ? [item.excerpt] : []);
+            const current =
+              item.number === highlightedItem &&
+              (highlightedVersion === undefined || item.version === highlightedVersion);
+            const highlighted = current || excerpts.length > 0;
             return (
               <li
                 key={item.id ?? `${item.version ?? ""}:${item.number}`}
-                ref={highlighted ? (node) => void (highlightRef.current = node) : undefined}
+                ref={current ? (node) => void (highlightRef.current = node) : undefined}
                 data-highlighted={highlighted || undefined}
-                aria-current={highlighted ? "true" : undefined}
-                className="rounded-small p-2"
+                aria-current={current ? "true" : undefined}
+                className={cn("rounded-small p-2", highlighted && "bg-source-highlight/30")}
               >
                 <h3 className="text-small font-bold">
                   {showVersions && item.version ? `Versão ${item.version} · ` : ""}
                   {item.number} {item.title}
                 </h3>
                 <p className="text-small whitespace-pre-line">
-                  <HighlightedExcerpt
-                    text={item.text}
-                    excerpts={item.excerpts ?? (item.excerpt ? [item.excerpt] : [])}
-                  />
+                  <HighlightedExcerpt text={item.text} excerpts={excerpts} />
                 </p>
               </li>
             );
@@ -237,6 +244,7 @@ function SourcePanel({
   effectiveFrom,
   items,
   highlightedItem,
+  highlightedVersion,
   open = true,
   onClose,
   onRetry,
@@ -282,6 +290,7 @@ function SourcePanel({
       state={state}
       items={items}
       highlightedItem={highlightedItem}
+      highlightedVersion={highlightedVersion}
       onRetry={onRetry}
       showVersions={hasMultipleVersions}
     />
@@ -300,7 +309,10 @@ function SourcePanel({
           id={id}
           data-slot="source-panel"
           initialFocus={headingRef}
-          className={cn("h-155 max-w-97.5", className)}
+          className={cn(
+            "h-155 sm:max-w-160 data-starting-style:[transform:none] motion-safe:animate-[source-panel-enter-up_var(--duration-open)_ease-out]",
+            className,
+          )}
         >
           {header(
             <SheetTitle ref={headingRef} tabIndex={-1} className={headingClasses}>
@@ -315,7 +327,9 @@ function SourcePanel({
 
   if (!open) return null;
   return (
-    <aside
+    <motion.aside
+      initial={{ opacity: 0, x: 24 }}
+      animate={{ opacity: 1, x: 0 }}
       id={id}
       data-slot="source-panel"
       aria-label={`Fonte: ${fileName}`}
@@ -334,7 +348,7 @@ function SourcePanel({
         </h2>,
       )}
       {body}
-    </aside>
+    </motion.aside>
   );
 }
 

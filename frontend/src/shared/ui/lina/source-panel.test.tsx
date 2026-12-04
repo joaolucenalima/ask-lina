@@ -80,6 +80,43 @@ describe("SourcePanel (docked)", () => {
     );
   });
 
+  it("colors citations in both versions and only marks the first cited item as current", () => {
+    render(
+      <SourcePanel
+        variant="docked"
+        fileName="regulamento-v2.md"
+        highlightedItem="5.2"
+        highlightedVersion="2.0"
+        items={[
+          {
+            version: "2.0",
+            number: "5.2",
+            title: "Prazo",
+            text: "Cinco dias úteis.",
+            excerpt: "Cinco dias",
+          },
+          {
+            version: "1.0",
+            number: "5.2",
+            title: "Prazo",
+            text: "Dez dias úteis.",
+            excerpt: "Dez dias",
+          },
+        ]}
+        onClose={() => {}}
+      />,
+    );
+
+    const latest = screen.getByRole("heading", { name: "Versão 2.0 · 5.2 Prazo" }).closest("li");
+    const earlier = screen.getByRole("heading", { name: "Versão 1.0 · 5.2 Prazo" }).closest("li");
+    expect(latest).toHaveClass("bg-source-highlight/30");
+    expect(earlier).toHaveClass("bg-source-highlight/30");
+    expect(latest).toHaveAttribute("aria-current", "true");
+    expect(earlier).not.toHaveAttribute("aria-current");
+    expect(screen.getByText("Cinco dias").tagName).toBe("MARK");
+    expect(screen.getByText("Dez dias").tagName).toBe("MARK");
+  });
+
   it("closes with the button and with Esc", async () => {
     const onClose = vi.fn();
     render(<SourcePanel variant="docked" fileName="x.md" items={items} onClose={onClose} />);
@@ -135,7 +172,7 @@ describe("SourcePanel (sheet)", () => {
       />,
     );
     const dialog = await screen.findByRole("dialog", { name: "regulamento-v2.md" });
-    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveAttribute("data-side", "bottom");
     expect(screen.getByText("Versão 2.0")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(onClose).toHaveBeenCalled());
