@@ -38,9 +38,7 @@ function ChatHeader({
   const pillContent = (
     <>
       <Icon icon={CalendarBlank} size="s" className="text-muted-foreground" />
-      <span className="sr-only xl:not-sr-only xl:text-muted-foreground">
-        Respostas válidas em
-      </span>
+      <span className="sr-only xl:not-sr-only xl:text-muted-foreground">Respostas válidas em</span>
       <time dateTime={referenceDate} className="font-bold">
         {date}
       </time>

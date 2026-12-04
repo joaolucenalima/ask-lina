@@ -10,6 +10,7 @@
     "check-types": "tsc --noEmit",
     "lint": "oxlint",
     "check": "oxlint && oxfmt --write",
+    "format:check": "oxfmt --check",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test --pass-with-no-tests"

@@ -343,6 +343,8 @@ curl -N -X POST localhost:8000/api/chat -H "Content-Type: application/json" -d '
 cd frontend && npm install && npm run dev     # UI
 ```
 
+CI (`.github/workflows/ci.yml`): em todo PR para `main`, roda no backend ruff, mypy, validador, checagem do dataset e `pytest -m "not live"` (sem chave da API), e no frontend `lint`, `format:check`, `check-types`, `test` e `build`.
+
 ## 16. Regras de trabalho para o Claude Code
 
 - Executar **uma fase por vez**, na ordem do roteiro; ao concluir, marcar o checkbox e registrar decisões relevantes em `docs/decisions.md`.
