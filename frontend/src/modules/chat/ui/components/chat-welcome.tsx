@@ -1,6 +1,6 @@
 import { FileText } from "@phosphor-icons/react";
 import { motion } from "motion/react";
-import linaWaving from "../../../../../assets/lina-ola.png";
+import { WavingLina } from "./waving-lina";
 import { ENTRANCE_STEP, pressProps, rise } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
@@ -17,15 +17,16 @@ const GREETING_DELAY = ENTRANCE_STEP;
 const INTRO_DELAY = ENTRANCE_STEP * 2;
 const SUGGESTIONS_DELAY = ENTRANCE_STEP * 4;
 
-/**
- * Mascot, greeting and intro line of an empty conversation. The greeting and intro rise in one
- * after the other; the mascot is static.
- */
-function WelcomeIntro({ className, ...props }: Omit<React.ComponentProps<"div">, "children">) {
+function WelcomeIntro({
+  className,
+  animateGreeting = false,
+  ...props
+}: Omit<React.ComponentProps<"div">, "children"> & {
+  animateGreeting?: boolean;
+}) {
   return (
     <div className={cn("flex w-full max-w-164 flex-col items-center", className)} {...props}>
-      {/* Not animated here: the image will carry its own animation. */}
-      <img src={linaWaving} alt="" className="h-51 w-34 md:h-60 md:w-40" />
+      <WavingLina enabled={animateGreeting} />
       <motion.h1
         {...rise(GREETING_DELAY)}
         className="mt-3 text-center text-[1.75rem] leading-tight font-bold text-foreground md:text-display"

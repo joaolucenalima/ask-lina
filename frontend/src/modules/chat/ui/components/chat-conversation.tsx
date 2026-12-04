@@ -37,6 +37,7 @@ function ChatConversation({
   onSelectSource,
   sourcePanelId,
   bootstrapping = false,
+  animateWelcome = false,
 }: {
   conversation: Conversation;
   /** Current reference date (ISO); questions are sent with it. */
@@ -47,6 +48,7 @@ function ChatConversation({
   onSelectSource?: (source: SourceGroup, referenceDate: string) => void;
   sourcePanelId?: string;
   bootstrapping?: boolean;
+  animateWelcome?: boolean;
 }) {
   const { entries, waiting } = conversation;
   const send = (text: string) => {
@@ -178,7 +180,7 @@ function ChatConversation({
           </motion.div>
         ) : (
           <WelcomeMotion key="intro">
-            <WelcomeIntro />
+            <WelcomeIntro animateGreeting={animateWelcome} />
           </WelcomeMotion>
         )}
       </AnimatePresence>
