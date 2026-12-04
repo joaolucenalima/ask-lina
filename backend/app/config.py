@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     # Anonymous owner cookie that isolates each person's conversations (no login). Set to true
     # behind HTTPS so the cookie is never sent in clear text.
     api_owner_cookie_secure: bool = False
+    # Dev: GET /api/traces also lists, and the detail opens, traces that belong to no owner (CLI,
+    # evals, API without a session). Off keeps strict per-owner isolation.
+    api_local_traces: bool = False
 
     @property
     def resolved_trace_dir(self) -> Path:

@@ -310,21 +310,18 @@ def test_tracing_can_be_disabled(index: CorpusIndex, settings: Settings) -> None
 
 def test_trace_endpoint(index: CorpusIndex, settings: Settings) -> None:
     agent = make_agent(index, settings, answered())
-    result = agent.answer(QUESTION, TODAY)
+    result = agent.answer(QUESTION, TODAY, session_id="s1")
     client = TestClient(create_app(settings))
 
+    # A trace opens only for the owner of its conversation (covered in test_api); a question
+    # asked outside the API has no owner, so it answers 404 like a trace that does not exist.
     response = client.get(f"/api/traces/{result.trace.trace_id}")
-    assert response.status_code == 200
-    body = response.json()
-    assert body["trace_id"] == result.trace.trace_id
-    assert body["events"][0]["event"] == "trace.start"
-    assert body["events"][-1]["data"]["action"] == "answer"
-
+    assert response.status_code == 404
     assert client.get("/api/traces/000000000000").status_code == 404
     assert client.get("/api/traces/not-a-trace").status_code == 422
     assert client.get("/health").json() == {
         "status": "ok", "tracing": True, "agent": "not_loaded", "history": "ok",
-        "corpus_version": None,
+        "corpus_version": None, "local_traces": False,
     }
 
 

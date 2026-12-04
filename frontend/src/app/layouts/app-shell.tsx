@@ -10,7 +10,7 @@ import { useHistory } from "@/modules/chat/model/history-provider";
 
 type AppShellProps = {
   referenceDate: string;
-  section?: "conversation" | "documents";
+  section?: "conversation" | "documents" | "traces";
   showDocumentsMenu?: boolean;
   /** Conversation section: when given, the header date pill opens the date picker. */
   onReferenceDateChange?: (referenceDate: string) => void;
@@ -44,7 +44,7 @@ function AppShell({
       return <Link to="/documentos" search={{ date: referenceDate }} />;
     }
 
-    return <button type="button" aria-disabled data-disabled="" />;
+    return <Link to="/traces" search={{ date: referenceDate }} />;
   };
   const history = useHistory();
   const navigate = useNavigate();
@@ -75,7 +75,7 @@ function AppShell({
       <SidebarDrawer {...nav} open={drawerOpen} onOpenChange={setDrawerOpen} />
       <div
         className={
-          section === "documents"
+          section !== "conversation"
             ? "flex min-w-0 flex-1 flex-col px-5 pt-7 md:px-0 md:pt-4 md:pr-8"
             : `flex min-w-0 flex-1 flex-col px-5 pt-7 md:px-0 md:pt-3 md:pr-8 ${sideContent ? "min-[72rem]:pr-6 min-[72rem]:pt-0" : ""}`
         }
@@ -104,20 +104,24 @@ function AppShell({
             ) : null}
             <main
               data-scroll-restoration-id={
-                section === "documents"
-                  ? showDocumentsMenu
-                    ? "documents-list"
-                    : "documents-reading"
-                  : undefined
+                section === "traces"
+                  ? "traces"
+                  : section === "documents"
+                    ? showDocumentsMenu
+                      ? "documents-list"
+                      : "documents-reading"
+                    : undefined
               }
               className={
-                section === "documents"
+                section !== "conversation"
                   ? `flex min-h-0 flex-1 flex-col items-center overflow-y-auto pb-6 ${showDocumentsMenu ? "pt-16 md:pt-0" : ""}`
                   : "flex min-h-0 flex-1 flex-col items-center px-3 pt-5 pb-6 md:px-0 md:pt-0"
               }
             >
               {section === "documents" ? (
                 <div className="w-full max-w-[704px]">{children}</div>
+              ) : section === "traces" ? (
+                <div className="w-full max-w-240">{children}</div>
               ) : (
                 children
               )}

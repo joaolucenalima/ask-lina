@@ -104,6 +104,23 @@ class TraceSummary(BaseModel):
     latency_ms: int | None
 
 
+class TraceDigest(BaseModel):
+    """One trace in a listing: its start and its final event."""
+
+    trace_id: str
+    ts: datetime
+    origin: str  # "api", "cli", "eval", "app"
+    session_id: str | None
+    question: str
+    reference_date: str
+    action: str | None
+    escalation_category: str | None
+    cache_hit: bool
+    latency_ms: int | None
+    tokens_total: int | None
+    tokens_cached: int | None
+
+
 def check_trace_id(trace_id: str) -> str:
     if not TRACE_ID.match(trace_id):
         raise ValueError("trace_id deve ter 12 caracteres hexadecimais")
@@ -173,6 +190,49 @@ class TraceStore:
             if len(summaries) >= limit:
                 break
         return sorted(summaries.values(), key=lambda s: s.ts, reverse=True)[:limit]
+
+    def scan(self, limit: int = 2000) -> list[TraceDigest]:
+        """Digest of the newest traces that have an `answer.final`, read from the daily files
+        newest first. Stops after the file that brings the count to `limit` (so it can return
+        a little more), which bounds the cost; older traces are then not listed. Cheap
+        substring checks avoid parsing the lines of other events."""
+        digests: dict[str, TraceDigest] = {}
+        finals: dict[str, TraceEvent] = {}
+        for _, path in self._files():
+            with path.open(encoding="utf-8") as file:
+                for line in file:
+                    if '"event": "trace.start"' not in line and '"event": "answer.final"' not in line:
+                        continue
+                    event = TraceEvent.model_validate_json(line)
+                    if event.event == "trace.start":
+                        digests[event.trace_id] = TraceDigest(
+                            trace_id=event.trace_id, ts=event.ts,
+                            origin=str(event.data.get("origin") or ""),
+                            session_id=event.data.get("session_id"),
+                            question=str(event.data.get("question") or ""),
+                            reference_date=str(event.data.get("reference_date") or ""),
+                            action=None, escalation_category=None, cache_hit=False,
+                            latency_ms=None, tokens_total=None, tokens_cached=None,
+                        )
+                    else:
+                        finals[event.trace_id] = event
+            if len(finals) >= limit:
+                break
+        result = []
+        for trace_id, final in finals.items():
+            digest = digests.get(trace_id)
+            if digest is None:  # the start lives in an older file than the limit reached
+                continue
+            data = final.data
+            usage = data.get("usage") or {}
+            digest.action = data.get("action")
+            digest.escalation_category = data.get("escalation_category")
+            digest.cache_hit = bool(data.get("cache_hit"))
+            digest.latency_ms = data.get("latency_ms")
+            digest.tokens_total = sum(v for v in usage.values() if isinstance(v, int))
+            digest.tokens_cached = int(usage.get("cache_read_input_tokens") or 0)
+            result.append(digest)
+        return result
 
     def prune(self, today: date | None = None) -> int:
         """Delete daily files older than the retention window."""
