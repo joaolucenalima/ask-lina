@@ -13,6 +13,7 @@ dependencies = [
     "python-frontmatter",
     "PyYAML>=6.0,<7",
     "rank-bm25",
+    "redis>=8.2.0",
     "sentence-transformers",
     "uvicorn",
 ]
@@ -25,7 +26,13 @@ build-backend = "hatchling.build"
 packages = ["app"]
 
 [dependency-groups]
-dev = ["mypy", "pytest>=8,<10", "ruff>=0.9,<1", "types-PyYAML"]
+dev = [
+    "fakeredis>=2.41.0",
+    "mypy",
+    "pytest>=8,<10",
+    "ruff>=0.9,<1",
+    "types-PyYAML",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

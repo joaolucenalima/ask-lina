@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.escalation import Ticket
-from app.agent.memory import SESSION_ID
+from app.agent.memory import SESSION_ID, SessionSummary
 from app.agent.schemas import LinaAnswer
 from app.retrieval.index import DocumentSummary
 
 AgentStatus = Literal["ready", "degraded", "no_api_key", "not_loaded"]
+HistoryStatus = Literal["ok", "unavailable"]
 
 
 class ChatRequest(BaseModel):
@@ -39,6 +40,7 @@ class HealthResponse(BaseModel):
     status: str
     tracing: bool
     agent: AgentStatus
+    history: HistoryStatus
     corpus_version: str | None
 
 
@@ -75,3 +77,28 @@ class DocumentItemResponse(BaseModel):
 
 class EscalationsResponse(BaseModel):
     tickets: list[Ticket]
+
+
+class SessionsResponse(BaseModel):
+    """The caller's conversations (sidebar), most recent activity first."""
+
+    sessions: list[SessionSummary]
+
+
+class SessionMessage(BaseModel):
+    created_at: datetime
+    reference_date: date
+    question: str
+    action: str
+    answer_text: str
+    # Full answer as delivered (citations, limitations, ticket); None for turns stored without it.
+    answer: LinaAnswer | None
+    trace_id: str | None
+    cache_hit: bool
+
+
+class SessionMessagesResponse(BaseModel):
+    session_id: str
+    title: str
+    expires_at: datetime | None  # the conversation disappears then, unless a new message comes
+    messages: list[SessionMessage]

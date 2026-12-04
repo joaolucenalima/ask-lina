@@ -27,6 +27,7 @@ from typing import Any
 
 import anthropic
 import logfire
+import redis
 from pydantic import ValidationError
 
 from app.agent.cache import ResponseCache, cache_key
@@ -191,7 +192,8 @@ class LinaAgent:
         self.response_cache = response_cache or (
             ResponseCache(database) if self.settings.response_cache_enabled else None
         )
-        self.memory = memory or ConversationMemory(database)
+        # Redis, connected lazily: only questions with a session_id touch it.
+        self.memory = memory or ConversationMemory.from_settings(self.settings)
         self.traces = traces or (
             TraceStore(self.settings.resolved_trace_dir, self.settings.trace_retention_days)
             if self.settings.trace_enabled else None
@@ -344,14 +346,18 @@ class LinaAgent:
             trace.errors.append(f"índice indisponível: {self.index_error or 'não carregado'}")
             rec.emit("index.unavailable", error=self.index_error)
             answer = self._escalate(trace, DEGRADED_ANSWER, "technical_error", trace.errors[-1])
-            return self._remember(self._result(answer, trace, started, rec), input_check.text)
+            self._remember(answer, trace, input_check.text, rec)
+            return self._result(answer, trace, started, rec)
 
-        history = (
-            self.memory.recent(session_id, self.settings.memory_max_turns) if session_id else []
-        )
-        trace.history_turns = len(history)
+        history: list[Turn] = []
         if session_id:
-            rec.emit("memory.history", turns=len(history))
+            try:
+                history = self.memory.recent(session_id, self.settings.memory_max_turns)
+                rec.emit("memory.history", turns=len(history))
+            except redis.RedisError as error:
+                # Without the history the question still runs: every answer searches and cites.
+                self._memory_unavailable("read", error, trace, rec)
+        trace.history_turns = len(history)
 
         key = cache_key(
             input_check.text, reference_date, self.index.corpus_version, PROMPT_VERSION,
@@ -377,9 +383,8 @@ class LinaAgent:
                 trace.cached_trace_id = cached.trace_id
                 progress.status("cache", "Encontrei uma resposta já verificada para esta pergunta.")
                 answer = cached.answer.model_copy(deep=True)
-                return self._remember(
-                    self._result(answer, trace, started, rec), input_check.text
-                )
+                self._remember(answer, trace, input_check.text, rec)
+                return self._result(answer, trace, started, rec)
 
         answer = self._run_loop(self.index, input_check.text, history, trace, rec, progress)
         if self._cacheable(answer, trace) and self.response_cache:
@@ -389,7 +394,8 @@ class LinaAgent:
             )
             trace.cache_stored = True
             rec.emit("cache.store")
-        return self._remember(self._result(answer, trace, started, rec), input_check.text)
+        self._remember(answer, trace, input_check.text, rec)
+        return self._result(answer, trace, started, rec)
 
     def _result(
         self, answer: LinaAnswer, trace: AgentTrace, started: float, rec: TraceRecorder
@@ -413,14 +419,36 @@ class LinaAgent:
         )
         return AgentResult(answer=answer, trace=trace)
 
-    def _remember(self, result: AgentResult, question: str) -> AgentResult:
-        trace = result.trace
-        if trace.session_id:
+    def _remember(
+        self, answer: LinaAnswer, trace: AgentTrace, question: str, rec: TraceRecorder
+    ) -> None:
+        """Store the turn of a session: plain text for the model, full answer for the history."""
+        if not trace.session_id or trace.memory_unavailable:
+            return
+        payload = {
+            "answer": answer.model_dump(mode="json"),
+            "trace_id": trace.trace_id,
+            "cache_hit": trace.cache_hit,
+        }
+        try:
             self.memory.append(
-                trace.session_id, trace.reference_date, question, result.answer.answer,
-                result.answer.action, flagged=bool(trace.guard.input_flags),
+                trace.session_id, trace.reference_date, question, answer.answer,
+                answer.action, flagged=bool(trace.guard.input_flags), payload=payload,
             )
-        return result
+        except redis.RedisError as error:
+            self._memory_unavailable("write", error, trace, rec)
+
+    @staticmethod
+    def _memory_unavailable(
+        operation: str, error: redis.RedisError, trace: AgentTrace, rec: TraceRecorder
+    ) -> None:
+        trace.memory_unavailable = True
+        kind = type(error).__name__
+        label = "leitura" if operation == "read" else "gravação"
+        trace.errors.append(f"memória de conversa indisponível ({label}): {kind}")
+        rec.emit("memory.unavailable", operation=operation, error_type=kind)
+        logger.warning("conversation memory unavailable op=%s error=%s trace_id=%s",
+                       operation, kind, trace.trace_id)
 
     @staticmethod
     def _cacheable(answer: LinaAnswer, trace: AgentTrace) -> bool:

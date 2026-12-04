@@ -1,9 +1,12 @@
 import hashlib
 from collections.abc import Sequence
 
+import fakeredis
 import numpy as np
 import pytest
 
+from app.agent.memory import ConversationMemory
+from app.config import Settings
 from app.retrieval.bm25 import tokenize
 from app.retrieval.embeddings import Vectors
 
@@ -36,3 +39,15 @@ class FakeEmbedder:
 @pytest.fixture
 def fake_embedder() -> FakeEmbedder:
     return FakeEmbedder()
+
+
+@pytest.fixture(autouse=True)
+def fake_redis(monkeypatch: pytest.MonkeyPatch) -> fakeredis.FakeRedis:
+    """Every test gets its own in-memory Redis: conversations never touch a real server."""
+    client = fakeredis.FakeRedis(server=fakeredis.FakeServer(), decode_responses=True)
+
+    def from_settings(cls: type[ConversationMemory], settings: Settings) -> ConversationMemory:
+        return cls(client, settings.redis_prefix, settings.memory_retention_days)
+
+    monkeypatch.setattr(ConversationMemory, "from_settings", classmethod(from_settings))
+    return client

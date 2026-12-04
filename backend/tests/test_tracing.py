@@ -323,7 +323,8 @@ def test_trace_endpoint(index: CorpusIndex, settings: Settings) -> None:
     assert client.get("/api/traces/000000000000").status_code == 404
     assert client.get("/api/traces/not-a-trace").status_code == 422
     assert client.get("/health").json() == {
-        "status": "ok", "tracing": True, "agent": "not_loaded", "corpus_version": None,
+        "status": "ok", "tracing": True, "agent": "not_loaded", "history": "ok",
+        "corpus_version": None,
     }
 
 

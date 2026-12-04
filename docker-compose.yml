@@ -1,0 +1,19 @@
+# Local services for Lina (FICTÍCIO). Start Redis with: docker compose up -d redis
+services:
+  redis:
+    image: redis:7-alpine
+    # Append-only file: conversations survive a container restart (they still expire by TTL).
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    ports:
+      - "127.0.0.1:6379:6379"  # localhost only: no password, so never expose it on the network
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  redis-data:

@@ -1,4 +1,5 @@
-"""API routes: chat over SSE, effective documents, escalation tickets, traces and health."""
+"""API routes: chat over SSE, conversation history, effective documents, escalation tickets,
+traces and health."""
 
 from __future__ import annotations
 
@@ -7,12 +8,16 @@ from collections.abc import AsyncIterable
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+import redis
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel
 
 from app.agent.escalation import EscalationStore
 from app.agent.loop import LinaAgent
+from app.agent.memory import SESSION_ID, ConversationMemory
+from app.agent.schemas import LinaAnswer
+from app.api.owner import owner_key
 from app.api.rate_limit import RateLimiter
 from app.api.schemas import (
     AgentStatus,
@@ -22,6 +27,9 @@ from app.api.schemas import (
     EscalationsResponse,
     HealthResponse,
     ItemHeading,
+    SessionMessage,
+    SessionMessagesResponse,
+    SessionsResponse,
 )
 from app.api.sse import chat_events
 from app.config import Settings
@@ -31,7 +39,12 @@ router = APIRouter()
 
 TraceId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$", description="trace_id (12 hex)")]
 DocId = Annotated[str, Path(pattern=r"^[a-z0-9_-]{1,40}$", description="doc_id, ex.: regulamento")]
+SessionIdPath = Annotated[str, Path(pattern=SESSION_ID.pattern, description="session_id da conversa")]
+Owner = Annotated[str, Depends(owner_key)]
 ItemNumber = Annotated[str, Path(pattern=r"^\d+\.\d+$", description="item no formato N.N, ex.: 5.2")]
+
+HISTORY_UNAVAILABLE = "O histórico de conversas está indisponível agora. Tente de novo em instantes."
+NOT_FOUND = "Conversa não encontrada."
 
 UNAVAILABLE = {
     "no_api_key": "A Lina não está disponível: configure ANTHROPIC_API_KEY em backend/.env.",
@@ -67,6 +80,18 @@ def _trace_store(request: Request) -> TraceStore | None:
     return store
 
 
+def _memory(request: Request) -> ConversationMemory:
+    """The agent's conversation store (Redis); without an agent, one built from settings."""
+    agent = _agent(request)
+    if agent is not None:
+        return agent.memory
+    memory: ConversationMemory | None = request.app.state.memory
+    if memory is None:
+        memory = ConversationMemory.from_settings(_settings(request))
+        request.app.state.memory = memory
+    return memory
+
+
 def ready_agent(request: Request) -> LinaAgent:
     """The agent, or 503 before anything streams. A degraded agent (index down) still answers:
     it abstains with a ticket, as the fail-closed design asks."""
@@ -77,8 +102,10 @@ def ready_agent(request: Request) -> LinaAgent:
     return agent
 
 
-def chat_request(body: ChatRequest, request: Request) -> ChatRequest:
-    """Validation that must answer with an HTTP error, before the event stream starts."""
+def chat_request(body: ChatRequest, request: Request, owner: Owner) -> ChatRequest:
+    """Validation that must answer with an HTTP error, before the event stream starts. A
+    session_id is claimed for the caller on first use; someone else's conversation is a 404
+    (its existence is not revealed) and never reaches the model as history."""
     settings = _settings(request)
     if len(body.question) > settings.api_max_question_chars:
         raise HTTPException(
@@ -87,8 +114,7 @@ def chat_request(body: ChatRequest, request: Request) -> ChatRequest:
         )
     ready_agent(request)
     limiter: RateLimiter = request.app.state.rate_limiter
-    client = request.client.host if request.client else "unknown"
-    key = f"session:{body.session_id}" if body.session_id else f"client:{client}"
+    key = f"session:{body.session_id}" if body.session_id else f"owner:{owner}"
     wait = limiter.check(key)
     if wait is not None:
         raise HTTPException(
@@ -96,6 +122,14 @@ def chat_request(body: ChatRequest, request: Request) -> ChatRequest:
             detail="Muitas perguntas em pouco tempo. Aguarde um instante e tente de novo.",
             headers={"Retry-After": str(max(1, math.ceil(wait)))},
         )
+    if body.session_id:
+        try:
+            mine = _memory(request).claim(body.session_id, owner)
+        except redis.RedisError:
+            # Ownership cannot be checked: never answer inside a conversation blindly.
+            raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
+        if not mine:
+            raise HTTPException(status_code=404, detail=NOT_FOUND)
     return body
 
 
@@ -109,6 +143,7 @@ def health(request: Request) -> HealthResponse:
         status="ok",
         tracing=_trace_store(request) is not None,
         agent=_agent_status(request),
+        history="ok" if _memory(request).ping() else "unavailable",
         corpus_version=agent.corpus_version if agent else None,
     )
 
@@ -212,3 +247,68 @@ def get_trace(trace_id: TraceId, request: Request) -> TraceResponse:
     if not events:
         raise HTTPException(status_code=404, detail="trace não encontrado")
     return TraceResponse(trace_id=trace_id, events=events)
+
+
+# --- conversation history (sidebar) ---------------------------------------------------------
+
+
+def _owned(memory: ConversationMemory, session_id: str, owner: str) -> None:
+    if memory.owner_of(session_id) != owner:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+
+
+@router.get("/api/sessions")
+def sessions(
+    request: Request, owner: Owner, limit: Annotated[int, Query(ge=1, le=200)] = 50
+) -> SessionsResponse:
+    """The caller's conversations (owner cookie), most recent activity first."""
+    try:
+        return SessionsResponse(sessions=_memory(request).sessions(owner, limit))
+    except redis.RedisError:
+        raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
+
+
+@router.get("/api/sessions/{session_id}/messages")
+def session_messages(
+    request: Request, session_id: SessionIdPath, owner: Owner
+) -> SessionMessagesResponse:
+    """Every question and answer of one of the caller's conversations, oldest first."""
+    memory = _memory(request)
+    try:
+        _owned(memory, session_id, owner)
+        summary = memory.summary(session_id)
+        turns = memory.messages(session_id)
+    except redis.RedisError:
+        raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
+    if summary is None:  # claimed but no turn yet, or expired between the two reads
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    messages = []
+    for turn in turns:
+        payload = turn.payload or {}
+        stored = payload.get("answer")
+        messages.append(SessionMessage(
+            created_at=turn.created_at,
+            reference_date=turn.reference_date,
+            question=turn.question,
+            action=turn.action,
+            answer_text=turn.answer,
+            answer=LinaAnswer.model_validate(stored) if stored else None,
+            trace_id=payload.get("trace_id"),
+            cache_hit=bool(payload.get("cache_hit", False)),
+        ))
+    return SessionMessagesResponse(
+        session_id=session_id, title=summary.title, expires_at=summary.expires_at,
+        messages=messages,
+    )
+
+
+@router.delete("/api/sessions/{session_id}", status_code=204)
+def delete_session(request: Request, session_id: SessionIdPath, owner: Owner) -> Response:
+    """Delete one of the caller's conversations (history and model memory)."""
+    memory = _memory(request)
+    try:
+        _owned(memory, session_id, owner)
+        memory.clear(session_id)
+    except redis.RedisError:
+        raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
+    return Response(status_code=204)

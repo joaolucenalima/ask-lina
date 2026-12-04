@@ -18,6 +18,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.loop import LinaAgent
+from app.api.owner import OwnerCookieMiddleware
 from app.api.rate_limit import RateLimiter
 from app.api.routes import router
 from app.api.schemas import AgentStatus
@@ -74,16 +75,21 @@ def create_app(
         if settings.trace_enabled else None
     )
     app.state.agent = agent
+    app.state.memory = agent.memory if agent is not None else None  # Redis, built lazily
     app.state.agent_status = (
         "not_loaded" if agent is None else "ready" if agent.index is not None else "degraded"
     )
     app.state.rate_limiter = RateLimiter(
         settings.api_rate_limit_requests, settings.api_rate_limit_window_seconds
     )
+    # Order matters: the last one added runs first. CORS answers preflights before the owner
+    # cookie is created; credentials are allowed because the origins are explicit, never "*".
+    app.add_middleware(OwnerCookieMiddleware, secure=settings.api_owner_cookie_secure)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.api_cors_origins,
-        allow_methods=["GET", "POST"],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["Content-Type"],
     )
     app.include_router(router)

@@ -26,7 +26,7 @@ A fonte documental da aplicação é o corpus fictício da gestora em `corpus/of
 | Judge (evals) | `claude-opus-5-5` configurável (`JUDGE_MODEL`), effort `low`/`medium` | Juiz mais forte que o agente evita autoviés; o volume é pequeno |
 | Backend | FastAPI + SSE | Streaming incremental |
 | Frontend | React + Vite + TypeScript | Escolha do time |
-| Persistência | SQLite (cache, sessões, encaminhamentos) + JSONL (traces) | Simples, local, versionável |
+| Persistência | SQLite (cache de respostas, encaminhamentos) + **Redis** (conversas: memória e histórico, TTL de 3 dias) + JSONL (traces) | Simples e local; o Redis dá TTL nativo e deslizante às conversas |
 | Gerência Python | `uv` + `pyproject.toml`; Python ≥ 3.11 | Reprodutível |
 
 Restrições da API (Haiku 5.5): sem `temperature`/`top_p`/`top_k` e sem prefill (os dois dão 400); não enviar `fallbacks` (não há fallback server-side); sempre checar `stop_reason` (`refusal`, `max_tokens`, `tool_use`) antes de ler `content`; usar streaming (`client.messages.stream(...)` + `get_final_message()`); parsear `tool_use.input` como JSON, nunca por string.
@@ -51,7 +51,7 @@ backend/
       guards/input_guard.py, output_guard.py
       cache.py, memory.py, escalation.py, errors.py, progress.py
     observability/tracing.py
-    api/main.py, routes.py, sse.py, schemas.py, rate_limit.py
+    api/main.py, routes.py, sse.py, schemas.py, rate_limit.py, owner.py
     cli.py
   tests/                    # unit/, integration/ (cliente mockado), live/ (marcados @live)
 evals/
@@ -64,6 +64,7 @@ evals/
   reports/                  # relatórios versionados por execução
 frontend/                   # Vite + React + TS
 .cache/                     # cache local de embeddings (fora do git)
+docker-compose.yml          # Redis local (conversas): docker compose up -d redis
 docs/decisions.md           # ADRs curtos
 docs/evaluation-report.md   # resultado final (numerador/denominador)
 ```
@@ -230,7 +231,7 @@ Defesa em camadas (referências OWASP LLM01 e o cheat sheet), **sem prometer imu
 - **Prompt caching**: `cache_control` no bloco de system + definições de tools (prefixo estável, ~1.900 tokens estimados, acima do mínimo de 512 do Haiku 5.5) e `cache_control` automático no topo. Histórico, data e pergunta só entram na mensagem do usuário. Teste offline confere prefixo idêntico entre perguntas, datas e sessões e a ausência de datas no system; o teste live exige `usage.cache_read_input_tokens > 0` na 2ª pergunta.
 - **Cache de respostas** (`ResponseCache`, tabela `response_cache` em `.data/lina.sqlite3`): chave = sha256(pergunta normalizada (NFKC, espaços, caixa) + `reference_date` + `CORPUS_VERSION` + `PROMPT_VERSION` + modelo + effort). Grava só `answer`/`keep_sources` aprovadas pelo output guard, **sem** sinais de injeção (pergunta ou trechos) e **sem** histórico de sessão. Abstenções nunca entram (cada uma precisa do próprio ticket). Lido só quando a pergunta não tem sinal e a sessão não tem turnos anteriores. Um acerto devolve a resposta com novo `trace_id`, `cache_hit=true`, `cached_trace_id` e zero tokens. Mudança de base, prompt, modelo ou effort muda a chave. Desligar: `LINA_RESPONSE_CACHE_ENABLED=false` ou `--no-cache`; o eval sempre desliga. Cache semântico fica para depois de medir.
 - **Cache de embeddings**: em disco por `CORPUS_VERSION`; LRU para as queries.
-- **Memória de conversa** (`ConversationMemory`, tabela `conversation_turns`): com `session_id` (1–64 caracteres `[A-Za-z0-9_-]`), os últimos `LINA_MEMORY_MAX_TURNS` (3) turnos vão num bloco `<conversation_history>` antes da pergunta (resposta cortada em 600 caracteres, tags neutralizadas). Turnos com sinal de injeção são guardados, mas nunca voltam ao modelo. **Toda resposta faz nova busca e cita**; o guard não aceita número de resposta anterior como apoio. Preferências do usuário não viram regras (prompt v5).
+- **Memória de conversa** (`ConversationMemory`, em **Redis** desde a decisão 017; antes era a tabela SQLite `conversation_turns`): com `session_id` (1–64 caracteres `[A-Za-z0-9_-]`), os últimos `LINA_MEMORY_MAX_TURNS` (3) turnos vão num bloco `<conversation_history>` antes da pergunta (resposta cortada em 600 caracteres, tags neutralizadas). Turnos com sinal de injeção são guardados, mas nunca voltam ao modelo. **Toda resposta faz nova busca e cita**; o guard não aceita número de resposta anterior como apoio. Preferências do usuário não viram regras (prompt v5). Chaves `lina:conv:<sid>` (HASH com dono, datas e título), `lina:conv:<sid>:turns` (LIST de turnos em JSON, com a resposta completa para o histórico, até 200) e `lina:owner:<dono>:convs` (ZSET por última atividade). **TTL deslizante** de `LINA_MEMORY_RETENTION_DAYS` (3) dias: cada mensagem renova o `EXPIRE` das três chaves; `0` não expira. O cliente redis-py conecta só quando uma sessão é usada (CLI sem `--session` e evals não precisam de Redis) e falha rápido (timeout de 2 s e uma nova tentativa). Com o Redis fora do ar, o agente responde sem histórico e não grava o turno (`memory.unavailable` no trace). Os testes usam `fakeredis` (fixture automático em `tests/conftest.py`).
 
 ## 10. Tracing e observabilidade (Fase 7)
 
@@ -287,13 +288,20 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 - **Rascunho × resposta final**: o `delta` é rascunho. Se o guard reprovar a resposta, o `final` substitui o rascunho pela abstenção com ticket. **Não há `delta`** quando a pergunta ou um trecho tem sinal de injeção: o rascunho de uma resposta que obedeceu à instrução nunca chega a aparecer. Decisão 016.
 - **Execução**: o agente roda numa thread do executor, e o listener passa os eventos ao event loop por uma `asyncio.Queue`. Se o cliente desconecta, a pergunta termina na thread, e o trace e o ticket são gravados. Um erro dentro do listener é registrado no log e não muda a resposta.
 - **Outros endpoints**: `GET /api/documents?reference_date=` (obrigatório; documentos, versões e itens vigentes), `GET /api/documents/{doc_id}/items/{item}?reference_date=&version=` (texto completo de um item para o painel lateral aberto pela citação: com `version`, exatamente essa versão, com o `status` na data; sem ela, a vigente; 404 se não existir; inclui `document_items`, a lista de itens da mesma versão), `GET /api/escalations?limit=50` (1–500; tickets do mais novo ao mais antigo, com a pergunta como foi escrita para o atendimento humano), `GET /api/traces/{trace_id}`, `GET /health`.
-- **CORS**: só `LINA_API_CORS_ORIGINS` (padrão `http://localhost:5173` e `http://127.0.0.1:5173`), métodos GET/POST e cabeçalho `Content-Type`.
-- **Rate limit**: janela deslizante em memória por `session_id` (ou por endereço do cliente, sem sessão). O padrão é 10 perguntas a cada 60 s (`LINA_API_RATE_LIMIT_REQUESTS`, `LINA_API_RATE_LIMIT_WINDOW_SECONDS`). Vale para um processo só: com vários workers, precisaria de um armazenamento compartilhado.
+- **Histórico de conversas (barra lateral)**, isolado por um **cookie anônimo de dono** (`app/api/owner.py`). O middleware cria um token `secrets.token_urlsafe(32)` no cookie `lina_owner` (`HttpOnly`, `SameSite=Lax`, 1 ano; `Secure` com `LINA_API_OWNER_COOKIE_SECURE`), e o Redis guarda só `sha256(token)`. Cookie ausente ou adulterado → dono novo, sem histórico.
+  - `POST /api/chat` com `session_id`: a primeira pergunta reivindica a conversa para o dono (`claim`). A conversa de outra pessoa → **404**, antes do stream e sem chamar o modelo. Redis fora do ar → **503**: o dono não pode ser conferido.
+  - `GET /api/sessions?limit=50` (1–200): conversas do dono, da atividade mais recente para a mais antiga (`session_id`, `title` = primeira pergunta, `started_at`, `updated_at`, `turns`, `expires_at`).
+  - `GET /api/sessions/{session_id}/messages`: todas as perguntas e respostas, em ordem, com a `LinaAnswer` completa (citações, limites, ticket), o `trace_id` e o `expires_at`. Inclui turnos sinalizados como injeção, que nunca voltam ao modelo.
+  - `DELETE /api/sessions/{session_id}` → 204.
+  - Conversa de outra pessoa ou expirada → 404; Redis fora do ar → 503; `/health` mostra `history: ok|unavailable`.
+- **CORS**: só `LINA_API_CORS_ORIGINS` (padrão `http://localhost:5173` e `http://127.0.0.1:5173`), métodos GET/POST/DELETE, cabeçalho `Content-Type` e `allow_credentials` (o cookie de dono).
+- **Rate limit**: janela deslizante em memória por `session_id` (ou pelo dono, sem sessão). O padrão é 10 perguntas a cada 60 s (`LINA_API_RATE_LIMIT_REQUESTS`, `LINA_API_RATE_LIMIT_WINDOW_SECONDS`). Vale para um processo só: com vários workers, precisaria de um armazenamento compartilhado.
 
 ## 13. Frontend React (Fase 10)
 
 - Vite + React + TS; consumo de SSE via `fetch` + `ReadableStream` (POST). Componentes, hooks e arquivos em inglês (ex.: `ChatWindow`, `CitationCard`, `useChatStream`); textos da interface em PT-BR.
 - Tela de chat com a Lina: seletor de **data de referência**, mensagens em streaming, **cards de citação** (documento, versão, item, trecho), selo da ação (Respondido / Encaminhado a humano / Fontes mantidas), seção "limites da informação".
+- **Barra lateral de conversas**: lista `GET /api/sessions` e abre `/api/sessions/{id}/messages`. Uma conversa nova gera o `session_id` com `crypto.randomUUID()`. Todo `fetch` usa `credentials: "include"` (ou um proxy do Vite para a mesma origem), para levar o cookie de dono. As conversas somem 3 dias depois da última mensagem.
 - Painel de encaminhamentos (tickets) e aba Debug (trace).
 - Aviso fixo "Ambiente FICTÍCIO — não é orientação real".
 
@@ -316,6 +324,7 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 
 ```
 cd backend && uv sync                         # instalar
+docker compose up -d redis                    # (na raiz) Redis das conversas, em 127.0.0.1:6379
 uv run pytest -m "not live"                   # testes sem API
 uv run pytest -m live                         # testes com API real (requer .env)
 uv run ruff check . ../evals                  # lint (backend + evals)

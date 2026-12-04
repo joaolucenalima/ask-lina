@@ -21,7 +21,6 @@ from typing import Any
 
 from app.agent.escalation import EscalationStore
 from app.agent.loop import PROMPT_VERSION, LinaAgent, create_client
-from app.agent.memory import ConversationMemory
 from app.config import Settings, get_settings
 from app.observability import get_telemetry, metadata_span
 from app.retrieval.embeddings import E5Embedder
@@ -48,14 +47,13 @@ def run(
     cases: list[EvalCase], workers: int, settings: Settings | None = None,
     corpus_versions: dict[str, str] | None = None,
 ) -> list[CaseOutcome]:
-    # The cases have no session, so the conversation memory is never read.
+    # The cases have no session: the conversation memory (Redis) is never touched.
     settings = settings or eval_settings()
     telemetry = get_telemetry(settings.logfire_enabled, settings.logfire_token)
     embedder = E5Embedder(settings.embedding_model)
     client = create_client(settings)
     eval_database = settings.data_dir / "lina-eval.sqlite3"
     tickets = EscalationStore(eval_database)
-    memory = ConversationMemory(eval_database)
     indexes: dict[Scenario, CorpusIndex] = {
         scenario: build_index(scenario_dir(scenario), embedder=embedder)
         for scenario in sorted({case.scenario for case in cases})
@@ -66,7 +64,7 @@ def run(
     agents = {
         scenario: LinaAgent(
             index, client=client, settings=settings, escalations=tickets, telemetry=telemetry,
-            memory=memory, origin="eval",
+            origin="eval",
         )
         for scenario, index in indexes.items()
     }

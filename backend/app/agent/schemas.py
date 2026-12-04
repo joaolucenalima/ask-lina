@@ -164,6 +164,7 @@ class AgentTrace(BaseModel):
     cache_hit: bool = False  # answer served from the response cache (no model call)
     cached_trace_id: str | None = None  # trace that produced the cached answer
     cache_stored: bool = False  # this answer was written to the response cache
+    memory_unavailable: bool = False  # Redis down: no conversation history read or written
     iterations: int = 0
     stop_reasons: list[str] = Field(default_factory=list)
     tool_calls: list[ToolCallRecord] = Field(default_factory=list)

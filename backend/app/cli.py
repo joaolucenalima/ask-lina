@@ -147,6 +147,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         index_error = f"{type(error).__name__}: {error}"
         print(f"Aviso: índice indisponível ({index_error}); modo degradado.", file=sys.stderr)
     agent = LinaAgent(index, settings=settings, index_error=index_error, origin="cli")
+    if args.session and not agent.memory.ping():
+        print(
+            f"--session usa o Redis ({settings.redis_url}), que não respondeu. "
+            "Suba com `docker compose up -d redis` (na raiz) ou rode sem --session."
+        )
+        return 2
     try:
         result = agent.answer(args.question, args.date, session_id=args.session)
     finally:

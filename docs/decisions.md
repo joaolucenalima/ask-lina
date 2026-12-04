@@ -206,3 +206,22 @@ As duas falhas restantes da decisão 014 têm a mesma causa: a resposta estava c
 - O rate limit fica em memória e vale para um processo só.
 - O limite por sessão pode ser contornado trocando de `session_id`. Para um ambiente local e fictício, isso basta.
 - `/api/escalations` devolve a pergunta como foi escrita, sem máscara, porque o atendimento humano precisa dela; o trace continua mascarado. Com CORS restrito ao frontend local, só o operador local acessa.
+
+## 017 — Histórico de conversas em Redis, isolado por cookie anônimo, com TTL de 3 dias
+
+**Pedido.** Uma barra lateral com as conversas anteriores. Cada conversa abre com as perguntas e respostas, citações incluídas. Duas pessoas não podem ver o histórico uma da outra, e as conversas expiram 3 dias depois da última mensagem.
+
+**Redis para as conversas.** A memória da fase 6 já guardava os turnos por `session_id` no SQLite, sem expiração. O Redis entrou no lugar dela por causa do TTL nativo (`EXPIRE`), renovado a cada mensagem. Isso dispensa uma rotina de limpeza e as leituras filtradas por data. O histórico e a memória do modelo usam os mesmos dados: o turno guarda o texto (contexto do modelo) e a resposta completa (painel). Tickets, cache de respostas e traces continuam em SQLite e JSONL. O histórico antigo do SQLite (dados de desenvolvimento) não foi migrado. O `docker-compose.yml` publica o Redis só em `127.0.0.1`, porque ele não tem senha, e liga o `appendonly` para as conversas sobreviverem a um reinício.
+
+**Isolamento sem login.** Um cookie anônimo (`lina_owner`, `HttpOnly`, `SameSite=Lax`) identifica o navegador, e cada conversa é ligada a `sha256(token)` na primeira pergunta (`claim`). Pedir a conversa de outra pessoa dá 404 em todas as rotas, inclusive no `POST /api/chat`. A resposta não revela que a conversa existe, e o histórico dela nunca vira contexto do modelo para outra pessoa. Login de verdade (contas, senhas, CSRF) seria desproporcional para o desafio. O agente não conhece donos: o isolamento fica todo na camada HTTP, e CLI e evals não mudaram.
+
+**Falhas.**
+- Sem Redis, a conferência de dono não é feita às cegas: chat com `session_id` e rotas de histórico respondem 503.
+- O agente chamado direto (CLI, por exemplo) responde sem histórico e registra `memory.unavailable`, porque toda resposta busca e cita de novo.
+- O cliente redis-py foi configurado para falhar rápido (timeout de 2 s, uma nova tentativa). O padrão da biblioteca levava cerca de 9 s por operação com o Redis fora do ar.
+
+**Limites.**
+- O histórico fica preso ao navegador: outro navegador ou cookies limpos geram um dono novo.
+- O cookie funciona como senha. Os riscos são reduzidos por `HttpOnly`, `SameSite=Lax`, CORS restrito às origens locais e hash no Redis.
+- Conversas criadas sem dono (pela CLI) não podem ser reivindicadas pela API.
+- `/api/escalations` e `/api/traces` continuam globais, porque são telas do operador, não do investidor.

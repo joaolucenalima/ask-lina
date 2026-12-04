@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     # Short conversation memory per session_id: only to resolve references, never a rule source.
     memory_max_turns: int = 3
     memory_answer_chars: int = 600
+    # Conversations (memory + sidebar history) live in Redis and expire this many days after
+    # their last message (sliding TTL); 0 keeps them forever.
+    memory_retention_days: int = 3
+    redis_url: str = "redis://localhost:6379/0"
+    redis_prefix: str = "lina"
+    redis_timeout_seconds: float = 2.0
 
     # Tracing (phase 7): daily JSONL files, one line per event, personal data masked.
     trace_enabled: bool = True
@@ -78,6 +84,9 @@ class Settings(BaseSettings):
     api_max_question_chars: int = 8000
     # Build the index and the agent when the server starts (tests inject their own agent).
     api_load_agent: bool = True
+    # Anonymous owner cookie that isolates each person's conversations (no login). Set to true
+    # behind HTTPS so the cookie is never sent in clear text.
+    api_owner_cookie_secure: bool = False
 
     @property
     def resolved_trace_dir(self) -> Path:

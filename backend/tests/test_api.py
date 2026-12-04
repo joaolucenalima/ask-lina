@@ -11,6 +11,7 @@ from anthropic.types import Message
 from fastapi.testclient import TestClient
 
 from app.agent.loop import LinaAgent
+from app.agent.memory import ConversationMemory, redis_client
 from app.agent.progress import Progress, draft_answer, tool_status
 from app.api.main import build_agent, create_app
 from app.api.rate_limit import RateLimiter
@@ -225,7 +226,8 @@ def test_chat_without_agent_is_503(settings: Settings) -> None:
 
     assert response.status_code == 503
     assert client.get("/health").json() == {
-        "status": "ok", "tracing": True, "agent": "not_loaded", "corpus_version": None,
+        "status": "ok", "tracing": True, "agent": "not_loaded", "history": "ok",
+        "corpus_version": None,
     }
 
 
@@ -406,3 +408,128 @@ def test_item_requires_reference_date_and_index(index: CorpusIndex, settings: Se
 
     degraded, _ = make_client(None, settings, [], index_error="sem índice")
     assert item(degraded, "regulamento/items/5.2").status_code == 503
+
+
+# --- conversation history: owner cookie, isolation, Redis down ------------------------------
+
+
+def two_people(
+    index: CorpusIndex, settings: Settings, responses: list[Message | Exception],
+    **agent_kwargs: Any,
+) -> tuple[TestClient, TestClient, LinaAgent]:
+    """Two browsers on the same server: each TestClient keeps its own cookie jar."""
+    ana, agent = make_client(index, settings, responses, **agent_kwargs)
+    return ana, TestClient(ana.app), agent
+
+
+def test_owner_cookie_is_set_once_also_on_the_sse_stream(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    client, _ = make_client(index, settings, answered())
+
+    first = ask(client, session_id="c1")
+    cookie = first.headers["set-cookie"]
+    assert cookie.startswith("lina_owner=") and "HttpOnly" in cookie
+    assert "SameSite=Lax" in cookie and "Secure" not in cookie
+    assert "set-cookie" not in client.get("/health").headers  # the browser already has it
+
+
+def test_history_lists_and_opens_only_my_conversations(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    ana, bia, agent = two_people(index, settings, answered() + answered())
+
+    finals = [sse(ask(ana, q, session_id="conversa-ana").text)[-1][1]
+              for q in (QUESTION, "E para uma reclamação de novembro?")]
+
+    sessions = ana.get("/api/sessions").json()["sessions"]
+    assert [s["session_id"] for s in sessions] == ["conversa-ana"]
+    assert sessions[0]["turns"] == 2 and sessions[0]["title"] == QUESTION
+    body = ana.get("/api/sessions/conversa-ana/messages").json()
+    assert [m["question"] for m in body["messages"]] == [
+        QUESTION, "E para uma reclamação de novembro?",
+    ]
+    first = body["messages"][0]
+    assert first["trace_id"] == finals[0]["trace_id"]
+    assert first["answer"]["citations"][0]["chunk_id"] == "regulamento@2.0#5.2"
+    assert first["answer_text"] == ANSWER
+    assert body["expires_at"]
+
+    # Bia sees nothing of Ana's and cannot read, delete or continue her conversation.
+    calls = len(agent.client.messages.calls)
+    assert bia.get("/api/sessions").json() == {"sessions": []}
+    assert bia.get("/api/sessions/conversa-ana/messages").status_code == 404
+    assert bia.delete("/api/sessions/conversa-ana").status_code == 404
+    assert ask(bia, QUESTION, session_id="conversa-ana").status_code == 404
+    assert len(agent.client.messages.calls) == calls  # never reached the model
+    assert len(ana.get("/api/sessions/conversa-ana/messages").json()["messages"]) == 2
+
+
+def test_tampered_cookie_is_a_new_anonymous_owner(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    client, _ = make_client(index, settings, answered())
+    ask(client, session_id="minha")
+
+    client.cookies.clear()
+    client.cookies.set("lina_owner", "forjado")
+    response = client.get("/api/sessions")
+    assert response.json() == {"sessions": []}
+    assert "lina_owner=" in response.headers["set-cookie"]
+
+
+def test_delete_my_conversation(index: CorpusIndex, settings: Settings) -> None:
+    client, agent = make_client(index, settings, answered())
+    ask(client, session_id="apagar")
+
+    assert client.delete("/api/sessions/apagar").status_code == 204
+    assert client.get("/api/sessions").json() == {"sessions": []}
+    assert client.get("/api/sessions/apagar/messages").status_code == 404
+    assert agent.memory.recent("apagar", 5) == []
+
+
+def test_session_routes_validate_the_id(index: CorpusIndex, settings: Settings) -> None:
+    client, _ = make_client(index, settings, [])
+
+    assert client.get("/api/sessions/não!/messages").status_code == 422
+    assert client.get("/api/sessions", params={"limit": 0}).status_code == 422
+
+
+def test_redis_down_fails_closed_for_sessions(index: CorpusIndex, settings: Settings) -> None:
+    dead = ConversationMemory(redis_client("redis://127.0.0.1:1/0", 0.2))
+    client, _ = make_client(index, settings, answered(), memory=dead)
+
+    assert client.get("/health").json()["history"] == "unavailable"
+    response = ask(client, session_id="s1")
+    assert response.status_code == 503
+    assert "histórico" in response.json()["detail"]
+    assert client.get("/api/sessions").status_code == 503
+    # Without a session nothing depends on Redis: the question is answered.
+    assert sse(ask(client).text)[-1][1]["answer"]["action"] == "answer"
+
+
+def test_agent_answers_without_history_when_redis_is_down(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    dead = ConversationMemory(redis_client("redis://127.0.0.1:1/0", 0.2))
+    agent = LinaAgent(index, client=FakeClient(answered()), settings=settings, memory=dead)
+
+    result = agent.answer(QUESTION, date(2026, 10, 28), session_id="s1")
+
+    assert result.answer.action == "answer"
+    assert result.trace.memory_unavailable and result.trace.history_turns == 0
+    assert any("memória de conversa indisponível" in error for error in result.trace.errors)
+    events = [e.event for e in agent.traces.find(result.trace.trace_id)] if agent.traces else []
+    assert "memory.unavailable" in events
+
+
+def test_cors_allows_credentials_for_the_local_frontend(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    client, _ = make_client(index, settings, [])
+    response = client.options("/api/sessions/x", headers={
+        "Origin": "http://localhost:5173", "Access-Control-Request-Method": "DELETE",
+    })
+
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "DELETE" in response.headers["access-control-allow-methods"]
