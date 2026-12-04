@@ -10,7 +10,7 @@ describe("ChatHeader reference date", () => {
     expect(screen.queryByRole("button", { name: /Alterar a data/ })).toBeNull();
   });
 
-  it("opens the picker, confirms with Enter and returns focus to the pill", async () => {
+  it("opens a pt-BR calendar, applies the clicked day and returns focus to the pill", async () => {
     const onChange = vi.fn();
     render(<ChatHeader referenceDate="2026-10-28" onReferenceDateChange={onChange} />);
     const pill = screen.getByRole("button", {
@@ -18,28 +18,40 @@ describe("ChatHeader reference date", () => {
     });
     await userEvent.click(pill);
 
-    const field = await screen.findByRole("textbox", { name: "Data de referência" });
-    expect(field).toHaveValue("28/10/2026");
-    await userEvent.clear(field);
-    await userEvent.type(field, "15092026{Enter}");
+    expect(await screen.findByRole("combobox", { name: "Escolha o mês" })).toHaveDisplayValue(
+      "outubro",
+    );
+    expect(screen.getByRole("combobox", { name: "Escolha o ano" })).toHaveDisplayValue("2026");
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveTextContent("28");
+    // Week starts on Sunday.
+    const weekdays = screen.getAllByText(/^(dom|seg|ter|qua|qui|sex|sab)$/);
+    expect(weekdays.map((node) => node.textContent)).toEqual([
+      "dom",
+      "seg",
+      "ter",
+      "qua",
+      "qui",
+      "sex",
+      "sab",
+    ]);
 
-    expect(onChange).toHaveBeenCalledExactlyOnceWith("2026-09-15");
-    await vi.waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: /, 1 de outubro/ }));
+    // No UTC shift: day 1 stays 2026-10-01.
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("2026-10-01");
+    await vi.waitFor(() => expect(screen.queryByRole("grid")).toBeNull());
     expect(pill).toHaveFocus();
   });
 
-  it("closes on Escape without changing the date and blocks an incomplete date", async () => {
+  it("closes on Escape without changing the date", async () => {
     const onChange = vi.fn();
     render(<ChatHeader referenceDate="2026-10-28" onReferenceDateChange={onChange} />);
-    await userEvent.click(screen.getByRole("button", { name: /Alterar a data/ }));
-    const field = await screen.findByRole("textbox", { name: "Data de referência" });
-    await userEvent.clear(field);
-    await userEvent.type(field, "1509{Enter}");
-    expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Aplicar" })).toBeDisabled();
+    const pill = screen.getByRole("button", { name: /Alterar a data/ });
+    await userEvent.click(pill);
+    await screen.findByRole("grid");
 
     await userEvent.keyboard("{Escape}");
-    await vi.waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByRole("grid")).toBeNull());
     expect(onChange).not.toHaveBeenCalled();
+    expect(pill).toHaveFocus();
   });
 });

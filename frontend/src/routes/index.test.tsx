@@ -35,9 +35,9 @@ describe("home route reference date", () => {
   it("changing the date updates the pill, the URL and the Documentos link", async () => {
     const router = await renderAt("/?date=2026-10-28");
     await userEvent.click(await screen.findByRole("button", { name: pillName }));
-    const field = await screen.findByRole("textbox", { name: "Data de referência" });
-    await userEvent.clear(field);
-    await userEvent.type(field, "15012027{Enter}");
+    await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Escolha o ano" }), "2027");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Escolha o mês" }), "0");
+    await userEvent.click(await screen.findByRole("button", { name: /15 de janeiro/ }));
 
     expect(await screen.findByRole("button", { name: /15\/01\/2027/ })).toBeInTheDocument();
     expect(router.state.location.search).toEqual({ date: "2027-01-15" });
@@ -49,9 +49,8 @@ describe("home route reference date", () => {
     await renderAt("/?date=2026-10-28");
     await userEvent.type(await screen.findByRole("textbox", { name: "Pergunta" }), "oi{Enter}");
     await userEvent.click(screen.getByRole("button", { name: pillName }));
-    const field = await screen.findByRole("textbox", { name: "Data de referência" });
-    await userEvent.clear(field);
-    await userEvent.type(field, "15092026{Enter}");
+    await userEvent.click(await screen.findByRole("button", { name: "Ir para o mês anterior" }));
+    await userEvent.click(await screen.findByRole("button", { name: /15 de setembro/ }));
     expect(await screen.findByRole("button", { name: /15\/09\/2026/ })).toBeInTheDocument();
     expect(screen.getByRole("log")).toHaveTextContent("oi");
   });

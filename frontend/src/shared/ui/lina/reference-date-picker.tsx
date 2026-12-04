@@ -2,8 +2,8 @@ import { CalendarBlank } from "@phosphor-icons/react";
 import { Popover } from "@base-ui/react/popover";
 import * as React from "react";
 import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
-import { DateField, formatIsoDate } from "@/shared/ui/date-field";
+import { Calendar } from "@/shared/ui/calendar";
+import { formatIsoDate } from "@/shared/ui/date-field";
 import { Icon } from "@/shared/ui/icon";
 
 type ReferenceDatePickerProps = {
@@ -14,14 +14,28 @@ type ReferenceDatePickerProps = {
   className?: string;
 };
 
+/** Local-midnight `Date` from ISO `yyyy-mm-dd` (no UTC parsing, so no off-by-one). */
+function parseIsoDate(value: string): Date {
+  const [year = 0, month = 1, day = 1] = value.split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+/** ISO `yyyy-mm-dd` from a local `Date`. */
+function toIsoDate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 /**
  * The header's "Respostas válidas em dd/mm/aaaa" pill as a button that opens a popover with a
- * `DateField` and an "Aplicar" action. Enter confirms, Esc closes, focus returns to the pill.
- * Not in the Penpot file yet: built from the pill, `DateField` and the float surface tokens.
+ * `Calendar`. Picking a day applies it and closes; Esc closes, focus returns to the pill.
+ * Not in the Penpot file yet: built from the pill, `Calendar` and the float surface tokens.
  */
 function ReferenceDatePicker({ value, onValueChange, className }: ReferenceDatePickerProps) {
   const [open, setOpen] = React.useState(false);
   const date = formatIsoDate(value) || value;
+  const selected = parseIsoDate(value);
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -44,54 +58,29 @@ function ReferenceDatePicker({ value, onValueChange, className }: ReferenceDateP
         <Popover.Positioner side="bottom" align="end" sideOffset={8} className="z-50">
           <Popover.Popup
             data-slot="reference-date-popup"
-            className="flex w-[min(20rem,calc(100vw-2.5rem))] flex-col gap-3 rounded-large border border-glass-stroke bg-surface p-5 text-foreground shadow-float outline-none"
+            className="flex w-[min(22rem,calc(100vw-2.5rem))] flex-col gap-2 rounded-large border border-glass-stroke bg-surface p-4 text-foreground shadow-float outline-none"
           >
-            <ReferenceDateForm
-              initialValue={value}
-              onConfirm={(next) => {
-                onValueChange(next);
+            <Popover.Description className="text-center text-caption text-muted-foreground">
+              As respostas usam os documentos vigentes nesta data.
+            </Popover.Description>
+            <Calendar
+              mode="single"
+              required
+              captionLayout="dropdown"
+              startMonth={new Date(Math.min(selected.getFullYear(), 2025), 0)}
+              endMonth={new Date(Math.max(selected.getFullYear(), 2028), 11)}
+              defaultMonth={selected}
+              selected={selected}
+              onSelect={(next) => {
+                onValueChange(toIsoDate(next));
                 setOpen(false);
               }}
+              className="self-center"
             />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
-  );
-}
-
-/** Mounted only while the popover is open, so each opening starts from the current date. */
-function ReferenceDateForm({
-  initialValue,
-  onConfirm,
-}: {
-  initialValue: string;
-  onConfirm: (value: string) => void;
-}) {
-  const [draft, setDraft] = React.useState<string | null>(initialValue);
-
-  return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (draft) onConfirm(draft);
-      }}
-    >
-      <Popover.Description className="text-caption text-muted-foreground">
-        As respostas usam os documentos vigentes nesta data.
-      </Popover.Description>
-      <DateField
-        value={draft}
-        onValueChange={setDraft}
-        label="Data de referência"
-        helper=""
-        className="w-full"
-      />
-      <Button type="submit" disabled={!draft} className="self-end">
-        Aplicar
-      </Button>
-    </form>
   );
 }
 

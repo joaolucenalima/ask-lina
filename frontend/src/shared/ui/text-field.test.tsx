@@ -47,6 +47,13 @@ describe("TextField", () => {
     expect(box).toHaveAttribute("aria-invalid", "true");
     await userEvent.type(box, "a");
     expect(screen.queryByText("Escreva a pergunta antes de enviar.")).toBeNull();
+    expect(screen.queryByText("Máximo de 2.000 caracteres.")).toBeNull();
+  });
+
+  it("shows the limit text only near the limit", () => {
+    const { rerender } = render(<TextField value={"a".repeat(1799)} />);
+    expect(screen.queryByText("Máximo de 2.000 caracteres.")).toBeNull();
+    rerender(<TextField value={"a".repeat(1800)} />);
     expect(screen.getByText("Máximo de 2.000 caracteres.")).toBeInTheDocument();
   });
 

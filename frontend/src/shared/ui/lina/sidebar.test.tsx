@@ -137,7 +137,7 @@ describe("ChatHeader", () => {
     await userEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
     expect(onOpenMenu).toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: /28\/10\/2026/ }));
-    expect(await screen.findByRole("textbox", { name: "Data de referência" })).toBeInTheDocument();
+    expect(await screen.findByRole("grid")).toBeInTheDocument();
   });
 
   it("marks the scrolled state", () => {

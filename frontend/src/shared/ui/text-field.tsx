@@ -74,6 +74,8 @@ function TextField({
   const error = errorProp ?? (emptyError ? EMPTY_ERROR : undefined);
   const helperText = helper ?? `Máximo de ${counterFormat.format(maxLength)} caracteres.`;
   const showCounter = value.length >= nearLimitAt;
+  // The default limit text only shows near the limit; an explicit `helper` or an error always shows.
+  const showMessage = Boolean(error) || helper !== undefined || showCounter;
 
   const measure = React.useCallback(() => {
     const textarea = textareaRef.current;
@@ -117,7 +119,9 @@ function TextField({
     if (!controlled) update("");
   }
 
-  const describedBy = [showCounter ? counterId : null, helperId].filter(Boolean).join(" ");
+  const describedBy =
+    [showCounter ? counterId : null, showMessage ? helperId : null].filter(Boolean).join(" ") ||
+    undefined;
 
   return (
     <div
@@ -171,25 +175,30 @@ function TextField({
           <Icon icon={PaperPlaneRight} size="m" />
         </Button>
       </div>
-      <div className="flex items-start justify-between gap-3 px-6 text-caption">
-        <p
-          id={helperId}
-          role={error ? "alert" : undefined}
-          className={cn("flex items-center gap-1", error ? "text-error" : "text-muted-foreground")}
-        >
-          {error ? <Icon icon={WarningCircle} size="s" /> : null}
-          <span>{error ?? helperText}</span>
-        </p>
-        {showCounter ? (
-          <span
-            id={counterId}
-            data-slot="text-field-counter"
-            className="shrink-0 font-semibold text-warning"
+      {showMessage ? (
+        <div className="flex items-start justify-between gap-3 px-6 text-caption">
+          <p
+            id={helperId}
+            role={error ? "alert" : undefined}
+            className={cn(
+              "flex items-center gap-1",
+              error ? "text-error" : "text-muted-foreground",
+            )}
           >
-            {counterFormat.format(value.length)}/{counterFormat.format(maxLength)}
-          </span>
-        ) : null}
-      </div>
+            {error ? <Icon icon={WarningCircle} size="s" /> : null}
+            <span>{error ?? helperText}</span>
+          </p>
+          {showCounter ? (
+            <span
+              id={counterId}
+              data-slot="text-field-counter"
+              className="shrink-0 font-semibold text-warning"
+            >
+              {counterFormat.format(value.length)}/{counterFormat.format(maxLength)}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
