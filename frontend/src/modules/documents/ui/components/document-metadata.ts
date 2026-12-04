@@ -1,4 +1,4 @@
-import type { CorpusDocument, DocumentStatus } from "../../model/corpus";
+import type { DocumentStatus, DocumentSummary } from "../../model/documents";
 import { formatIsoDate } from "@/shared/ui/lina/source-types";
 
 function nextIsoDate(iso: string): string {
@@ -8,9 +8,10 @@ function nextIsoDate(iso: string): string {
 }
 
 function formatDocumentMetadata(
-  document: CorpusDocument,
+  document: Pick<DocumentSummary, "version" | "effectiveFrom" | "effectiveUntil" | "items">,
   status: DocumentStatus,
-  successor?: CorpusDocument,
+  /** Version that replaces this one, when any. */
+  successorVersion?: string | null,
 ): string {
   let dateLabel: string;
 
@@ -18,8 +19,8 @@ function formatDocumentMetadata(
     dateLabel = `entra em vigor em ${formatIsoDate(document.effectiveFrom)}`;
   } else if (status === "superseded" && document.effectiveUntil) {
     const supersededOn = formatIsoDate(nextIsoDate(document.effectiveUntil));
-    dateLabel = successor
-      ? `substituída pela ${successor.version} em ${supersededOn}`
+    dateLabel = successorVersion
+      ? `substituída pela ${successorVersion} em ${supersededOn}`
       : `substituída em ${supersededOn}`;
   } else if (document.effectiveUntil) {
     dateLabel = `em vigor até ${formatIsoDate(document.effectiveUntil)}`;

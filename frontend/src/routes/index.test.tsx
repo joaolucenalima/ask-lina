@@ -84,24 +84,23 @@ describe("home route reference date", () => {
       window.matchMedia = originalMatchMedia;
     });
 
-    const item = (number: string, text: string) =>
+    const version = () =>
       jsonResponse({
         reference_date: "2026-10-28",
-        chunk_id: `regulamento@2.0#${number}`,
+        corpus_version: "abc",
         doc_id: "regulamento",
-        doc_title: "Regulamento",
+        title: "Regulamento",
         version: "2.0",
-        item: number,
-        title: number === "5.2" ? "Prazo de resposta" : "Outro item",
-        text,
         status: "effective",
         is_effective: true,
         effective_from: "2026-10-01",
         effective_until: null,
+        supersedes: "1.0",
         superseded_by: null,
-        document_items: [
-          { item: "5.1", title: "Outro item" },
-          { item: "5.2", title: "Prazo de resposta" },
+        effective_version: "2.0",
+        items: [
+          { item: "5.1", title: "Outro item", text: "Texto do outro item." },
+          { item: "5.2", title: "Prazo de resposta", text: "Cinco dias úteis." },
         ],
       });
 
@@ -110,8 +109,7 @@ describe("home route reference date", () => {
         if (url === "/api/chat") {
           return Promise.resolve(sseResponse([frame("final", finalPayload())]));
         }
-        if (url.includes("/items/5.2?")) return Promise.resolve(item("5.2", "Cinco dias úteis."));
-        return Promise.resolve(item("5.1", "Texto do outro item."));
+        return Promise.resolve(version());
       });
       vi.stubGlobal("fetch", fetchMock);
       const router = await renderAt("/?date=2026-10-28");
@@ -129,12 +127,12 @@ describe("home route reference date", () => {
       expect(await within(panel).findByText("Texto do outro item.")).toBeInTheDocument();
       expect(panel.querySelector("[data-highlighted]")).toHaveTextContent("5.2 Prazo de resposta");
       expect(router.state.location.search).toMatchObject({ source: "regulamento@2.0#5.2" });
-      const itemUrls = fetchMock.mock.calls
+      const documentUrls = fetchMock.mock.calls
         .map(([url]) => url)
-        .filter((url) => url.includes("/items/"));
-      expect(itemUrls[0]).toBe(
-        "/api/documents/regulamento/items/5.2?reference_date=2026-10-28&version=2.0",
-      );
+        .filter((url) => url.startsWith("/api/documents"));
+      expect(documentUrls).toEqual([
+        "/api/documents/regulamento/versions/2.0?reference_date=2026-10-28",
+      ]);
 
       await userEvent.click(within(panel).getByRole("button", { name: "Fechar" }));
       expect(screen.queryByRole("complementary", { name: /Fonte/ })).toBeNull();
@@ -151,9 +149,7 @@ describe("home route reference date", () => {
           }
           itemCalls += 1;
           return Promise.resolve(
-            itemCalls === 1
-              ? jsonResponse({ detail: "x" }, { status: 503 })
-              : item("5.2", "Cinco dias úteis."),
+            itemCalls === 1 ? jsonResponse({ detail: "x" }, { status: 503 }) : version(),
           );
         }),
       );

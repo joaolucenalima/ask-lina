@@ -1,7 +1,7 @@
 import * as React from "react";
 import type { SourcePanelState } from "@/shared/ui/lina/source-panel";
 import type { Source } from "@/shared/ui/lina/source-types";
-import { loadSourceDocument, type SourceDocument } from "../api/items";
+import { loadSourceDocument, type SourceDocument } from "../api/source-document";
 
 type SourcePanelData = {
   /** The source being shown; `undefined` when nothing was opened. */

@@ -9,8 +9,6 @@ import {
   DocumentReadingError,
   DocumentReadingSkeleton,
   getDocument,
-  getDocumentsForDate,
-  getSuccessor,
 } from "@/modules/documents";
 
 const searchSchema = z.object({
@@ -22,19 +20,8 @@ export const Route = createFileRoute("/documentos/$docVersion")({
   loaderDeps: ({ search }) => ({
     referenceDate: search.date ?? getTodayIsoDate(),
   }),
-  loader: async ({ deps, params }) => {
-    const [document, grouped] = await Promise.all([
-      getDocument(params.docVersion),
-      getDocumentsForDate(deps.referenceDate),
-    ]);
-    const effectiveVersion = grouped.effective.find(
-      (candidate) => candidate.docId === document?.docId,
-    );
-
-    const successor = document ? await getSuccessor(document) : undefined;
-
-    return { document, effectiveVersion, successor };
-  },
+  loader: ({ deps, params, abortController }) =>
+    getDocument(params.docVersion, deps.referenceDate, abortController.signal),
   pendingComponent: DocumentPending,
   errorComponent: DocumentFailed,
   component: DocumentPage,
@@ -42,28 +29,21 @@ export const Route = createFileRoute("/documentos/$docVersion")({
 
 function DocumentPage() {
   const { referenceDate } = Route.useLoaderDeps();
-  const { document, effectiveVersion, successor } = Route.useLoaderData();
+  const document = Route.useLoaderData();
   const backLink = <Link to="/documentos" search={{ date: referenceDate }} />;
 
   return (
-    <AppShell
-      section="documents"
-      showDocumentsMenu={false}
-      referenceDate={referenceDate}
-    >
+    <AppShell section="documents" showDocumentsMenu={false} referenceDate={referenceDate}>
       {document ? (
         <DocumentReading
           key={document.ref}
           document={document}
-          referenceDate={referenceDate}
           backLink={backLink}
-          successor={successor}
-          effectiveVersion={effectiveVersion}
           effectiveVersionLink={
-            effectiveVersion && effectiveVersion.ref !== document.ref ? (
+            document.effectiveVersion && document.effectiveVersion !== document.version ? (
               <Link
                 to="/documentos/$docVersion"
-                params={{ docVersion: effectiveVersion.ref }}
+                params={{ docVersion: `${document.docId}@${document.effectiveVersion}` }}
                 search={{ date: referenceDate }}
               />
             ) : undefined
@@ -80,11 +60,7 @@ function DocumentPending() {
   const { referenceDate } = Route.useLoaderDeps();
 
   return (
-    <AppShell
-      section="documents"
-      showDocumentsMenu={false}
-      referenceDate={referenceDate}
-    >
+    <AppShell section="documents" showDocumentsMenu={false} referenceDate={referenceDate}>
       <DocumentReadingSkeleton />
     </AppShell>
   );
@@ -95,11 +71,7 @@ function DocumentFailed({ reset }: { reset: () => void }) {
   const { referenceDate } = Route.useLoaderDeps();
 
   return (
-    <AppShell
-      section="documents"
-      showDocumentsMenu={false}
-      referenceDate={referenceDate}
-    >
+    <AppShell section="documents" showDocumentsMenu={false} referenceDate={referenceDate}>
       <DocumentReadingError
         backLink={<Link to="/documentos" search={{ date: referenceDate }} />}
         onRetry={() => {

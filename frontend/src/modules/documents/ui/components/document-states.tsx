@@ -14,9 +14,12 @@ type DocumentsErrorProps = {
 function DocumentsListSkeleton() {
   return (
     <div role="status" aria-busy="true" className="w-full max-w-(--width-reading)">
-      <span className="sr-only">Carregando documentos</span>
-      <Skeleton className="mb-2 h-8 w-38" />
-      <Skeleton className="mb-8 h-5 w-62" />
+      {/* Same title as the loaded list, so only the content below it changes. */}
+      <header className="mb-6">
+        <h1 className="text-heading font-semibold text-foreground">Documentos</h1>
+        <span className="sr-only">Carregando documentos</span>
+        <Skeleton className="mt-1 h-5.5 w-62" />
+      </header>
       <Skeleton className="mb-3 h-4 w-26" />
       <div className="flex flex-col gap-3">
         {Array.from({ length: 4 }, (_, index) => (
