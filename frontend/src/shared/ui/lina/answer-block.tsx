@@ -17,6 +17,8 @@ type AnswerBlockProps = Omit<React.ComponentProps<"article">, "children"> & {
   answeredFor?: string;
   /** Staff-only trace id; adds a "trace …" meta line to the header. */
   traceId?: string;
+  /** Replaces "A resposta foi interrompida." in the `incomplete` state (e.g. a server error message). */
+  incompleteMessage?: string;
   /** Called by "Tentar de novo" in the `incomplete` state. */
   onRetry?: () => void;
   /** `id` of the source whose panel is open. */
@@ -44,6 +46,7 @@ function AnswerBlock({
   time,
   answeredFor,
   traceId,
+  incompleteMessage,
   onRetry,
   selectedSourceId,
   onSelectSource,
@@ -100,7 +103,7 @@ function AnswerBlock({
         ) : null}
         {status === "incomplete" ? (
           <p className="flex flex-wrap items-center gap-1 text-small text-muted-foreground">
-            A resposta foi interrompida.
+            {incompleteMessage ?? "A resposta foi interrompida."}
             <Button variant="text" size="s" onClick={onRetry}>
               Tentar de novo
             </Button>

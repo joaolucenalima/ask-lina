@@ -16,3 +16,5 @@ export {
   DocumentsList,
   DocumentsListSkeleton,
 } from "./ui";
+export { useSourcePanel } from "./model/use-source-panel";
+export type { SourcePanelData } from "./model/use-source-panel";

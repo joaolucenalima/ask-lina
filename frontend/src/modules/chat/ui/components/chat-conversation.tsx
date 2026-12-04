@@ -11,8 +11,10 @@ import {
   travelTransition,
 } from "@/shared/lib/motion";
 import { AnswerBlock } from "@/shared/ui/lina/answer-block";
+import { ConversationEvent } from "@/shared/ui/lina/conversation-event";
 import { QuestionBubble } from "@/shared/ui/lina/question-bubble";
 import { TextField } from "@/shared/ui/text-field";
+import type { Source } from "@/shared/ui/lina/source-types";
 import { formatSentAt } from "../../model/conversation";
 import type { Conversation } from "../../model/use-conversation";
 import { WelcomeIntro, WelcomeSuggestions } from "./chat-welcome";
@@ -31,15 +33,24 @@ const leaving = { opacity: 0, scale: 0.97, transition: quickTransition };
 function ChatConversation({
   conversation,
   referenceDate,
+  selectedSourceId,
+  onSelectSource,
+  sourcePanelId,
 }: {
   conversation: Conversation;
   /** Current reference date (ISO); questions are sent with it. */
   referenceDate: string;
+  /** `id` of the source whose panel is open. */
+  selectedSourceId?: string;
+  /** A source in an answer was clicked; the route opens the panel for that answer's date. */
+  onSelectSource?: (source: Source, referenceDate: string) => void;
+  sourcePanelId?: string;
 }) {
   const { entries, waiting } = conversation;
   const send = (text: string) => conversation.send(text, referenceDate);
   const started = entries.length > 0;
   const threadRef = React.useRef<HTMLDivElement>(null);
+  const composerRef = React.useRef<HTMLDivElement>(null);
   // `initial={false}` on AnimatePresence cascades to every descendant, so use it only when mounting
   // into an existing thread (no replayed entrance); an empty conversation plays the welcome entrance.
   const [startedAtMount] = React.useState(started);
@@ -61,6 +72,13 @@ function ChatConversation({
     const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     thread.scrollTo({ top: thread.scrollHeight, behavior: smooth ? "smooth" : "auto" });
   }, [entries]);
+
+  // Back to the composer when an answer ends (it was disabled while waiting).
+  const wasWaiting = React.useRef(false);
+  React.useEffect(() => {
+    if (wasWaiting.current && !waiting) composerRef.current?.querySelector("textarea")?.focus();
+    wasWaiting.current = waiting;
+  }, [waiting]);
 
   return (
     <div
@@ -104,6 +122,21 @@ function ChatConversation({
                   >
                     <AnswerBlock
                       status={entry.answer.status}
+                      text={"text" in entry.answer ? entry.answer.text : undefined}
+                      sources={"sources" in entry.answer ? entry.answer.sources : undefined}
+                      incompleteMessage={
+                        entry.answer.status === "incomplete" ? entry.answer.message : undefined
+                      }
+                      onRetry={() => conversation.retry(entry.id)}
+                      selectedSourceId={selectedSourceId}
+                      onSelectSource={(id) => {
+                        if (!("sources" in entry.answer)) return;
+                        const source = entry.answer.sources.find(
+                          (candidate) => candidate.id === id,
+                        );
+                        if (source) onSelectSource?.(source, entry.answer.referenceDate);
+                      }}
+                      sourcePanelId={sourcePanelId}
                       answeredFor={
                         entry.question.referenceDate === referenceDate
                           ? undefined
@@ -111,6 +144,15 @@ function ChatConversation({
                       }
                     />
                   </motion.div>
+                  {entry.answer.status === "escalated" && entry.answer.ticketId ? (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={standardTransition}
+                    >
+                      <ConversationEvent ticketId={entry.answer.ticketId} />
+                    </motion.div>
+                  ) : null}
                 </React.Fragment>
               ))}
             </div>
@@ -134,7 +176,7 @@ function ChatConversation({
           className="w-full"
         >
           {/* Rises in with the welcome sequence; input stays usable while it fades. */}
-          <motion.div initial={rise().initial} animate={composerRise}>
+          <motion.div ref={composerRef} initial={rise().initial} animate={composerRise}>
             <TextField
               disabled={waiting}
               onSubmit={send}
