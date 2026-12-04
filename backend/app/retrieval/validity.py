@@ -3,14 +3,24 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Literal, Protocol
 
 from app.corpus.models import Chunk
 
 Status = Literal["effective", "superseded", "future"]
 
 
-def status_at(chunk: Chunk, reference_date: date) -> Status:
+class HasValidity(Protocol):
+    """A chunk or a whole document: anything with a validity window."""
+
+    @property
+    def effective_from(self) -> date: ...
+
+    @property
+    def effective_until(self) -> date | None: ...
+
+
+def status_at(chunk: HasValidity, reference_date: date) -> Status:
     if reference_date < chunk.effective_from:
         return "future"
     if chunk.effective_until is not None and reference_date > chunk.effective_until:

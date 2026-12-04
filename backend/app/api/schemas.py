@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.agent.escalation import Ticket
 from app.agent.memory import SESSION_ID, SessionSummary
 from app.agent.schemas import LinaAnswer
-from app.retrieval.index import DocumentSummary
+from app.retrieval.catalog import DocumentSummary, DocumentVersion
 
 AgentStatus = Literal["ready", "degraded", "no_api_key", "not_loaded"]
 HistoryStatus = Literal["ok", "unavailable"]
@@ -48,6 +48,13 @@ class DocumentsResponse(BaseModel):
     reference_date: date
     corpus_version: str
     documents: list[DocumentSummary]
+
+
+class DocumentVersionResponse(DocumentVersion):
+    """One document version with every item in full."""
+
+    reference_date: date
+    corpus_version: str
 
 
 class ItemHeading(BaseModel):

@@ -15,7 +15,8 @@ const searchSchema = z.object({ date: z.iso.date().optional().catch(undefined) }
 export const Route = createFileRoute("/documentos/")({
   validateSearch: (search) => searchSchema.parse(search),
   loaderDeps: ({ search }) => ({ referenceDate: search.date ?? getTodayIsoDate() }),
-  loader: ({ deps }) => getDocumentsForDate(deps.referenceDate),
+  loader: ({ deps, abortController }) =>
+    getDocumentsForDate(deps.referenceDate, abortController.signal),
   pendingComponent: DocumentsPending,
   errorComponent: DocumentsFailed,
   component: DocumentsPage,

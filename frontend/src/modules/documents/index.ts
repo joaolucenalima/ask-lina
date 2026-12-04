@@ -1,12 +1,11 @@
-export {
-  findSuccessor,
-  getDocument,
-  getDocumentsForDate,
-  getDocumentStatus,
-  getSuccessor,
-  loadDocuments,
-} from "./model/corpus";
-export type { CorpusDocument, DocumentItem, DocumentStatus } from "./model/corpus";
+export { getDocument, getDocumentsForDate } from "./api/documents";
+export type {
+  CorpusDocument,
+  DocumentGroups,
+  DocumentItem,
+  DocumentStatus,
+  DocumentSummary,
+} from "./model/documents";
 export {
   DocumentNotFound,
   DocumentReading,

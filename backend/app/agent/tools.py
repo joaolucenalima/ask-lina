@@ -265,7 +265,12 @@ class ToolExecutor:
 
     def _list_effective_documents(self, _: dict[str, Any]) -> ToolOutcome:
         documents = [
-            document.model_dump(mode="json")
+            # Only these fields: the summary also carries API-only ones that would change what
+            # the model reads (and the cached conversation).
+            document.model_dump(
+                mode="json",
+                include={"doc_id", "title", "version", "effective_from", "effective_until", "items"},
+            )
             for document in self.index.list_effective_documents(self.reference_date)
         ]
         return ToolOutcome(json.dumps(documents, ensure_ascii=False))

@@ -51,7 +51,11 @@ async function request<T extends z.ZodType>(
   path: string,
   { schema, signal }: { schema: T; signal?: AbortSignal },
 ): Promise<z.output<T>> {
-  const response = await fetch(url(path), { signal, headers: { Accept: "application/json" } });
+  const response = await fetch(url(path), {
+    credentials: "include",
+    signal,
+    headers: { Accept: "application/json" },
+  });
   if (!response.ok) throw await toError(response);
   const parsed = schema.safeParse(await response.json().catch(() => undefined));
   if (!parsed.success) throw new ApiError(0, parsed.error.message);
@@ -70,6 +74,7 @@ async function* streamSse(
 ): AsyncGenerator<SseMessage> {
   const response = await fetch(url(path), {
     method: "POST",
+    credentials: "include",
     signal,
     headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
     body: JSON.stringify(body),
