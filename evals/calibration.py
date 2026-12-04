@@ -28,7 +28,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from evals.dataset import ROOT
+from evals.dataset import ROOT, repo_path
 from evals.metrics import CaseOutcome, Judgment, Support, Verdict, ratio
 
 CALIBRATION_DIR = ROOT / "evals" / "calibration"
@@ -224,8 +224,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.out.exists() and not args.force:
             print(f"{args.out} já existe (pode ter rótulos); use --force para sobrescrever.")
             return 2
-        resolved = args.report.resolve()
-        source = str(resolved.relative_to(ROOT) if resolved.is_relative_to(ROOT) else resolved)
+        source = repo_path(args.report)
         outcomes = sample_outcomes(load_report_outcomes(report), args.n, args.seed)
         items = [
             LabelItem(case_id=o.id, category=o.category, source_report=source, outcome=o)
@@ -257,7 +256,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "judge_model": judge.model,
         "effort": judge.effort,
         "prompt_version": JUDGE_PROMPT_VERSION,
-        "labels_file": str(args.labels),
+        "labels_file": repo_path(args.labels),
         **agreement(items, judgments),
     }
     RESULT_PATH.parent.mkdir(parents=True, exist_ok=True)

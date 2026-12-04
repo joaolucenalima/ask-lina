@@ -22,7 +22,6 @@ from typing import Any
 from app.agent.escalation import EscalationStore
 from app.agent.loop import PROMPT_VERSION, LinaAgent, create_client
 from app.config import Settings, get_settings
-from app.observability import get_telemetry, metadata_span
 from app.retrieval.embeddings import E5Embedder
 from app.retrieval.index import CorpusIndex, build_index
 from evals.compare import save_comparison
@@ -49,7 +48,6 @@ def run(
 ) -> list[CaseOutcome]:
     # The cases have no session: the conversation memory (Redis) is never touched.
     settings = settings or eval_settings()
-    telemetry = get_telemetry(settings.logfire_enabled, settings.logfire_token)
     embedder = E5Embedder(settings.embedding_model)
     client = create_client(settings)
     eval_database = settings.data_dir / "lina-eval.sqlite3"
@@ -63,37 +61,22 @@ def run(
                                 for scenario, index in indexes.items()})
     agents = {
         scenario: LinaAgent(
-            index, client=client, settings=settings, escalations=tickets, telemetry=telemetry,
+            index, client=client, settings=settings, escalations=tickets,
             origin="eval",
         )
         for scenario, index in indexes.items()
     }
 
     def evaluate(case: EvalCase) -> CaseOutcome:
-        with metadata_span(
-            telemetry, "lina.eval.case", case_id=case.id,
-            category=case.category, scenario=case.scenario, expected_action=case.action,
-        ) as span:
-            result = agents[case.scenario].answer(case.question, case.reference_date)
-            outcome = score_case(case, result)
-            span.set_attributes({
-                "trace_id": outcome.trace_id,
-                "action": outcome.action,
-                "action_ok": outcome.action_ok,
-                "citation_any": outcome.citation_any,
-                "citation_all": outcome.citation_all,
-                "diagnosis": outcome.diagnosis,
-            })
+        result = agents[case.scenario].answer(case.question, case.reference_date)
+        outcome = score_case(case, result)
         mark = "ok " if outcome.action_ok else "ERR"
         print(f"  {mark} {case.id:4} esperado={case.action:21} obtido={outcome.action}",
               flush=True)
         return outcome
 
-    try:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            return list(pool.map(evaluate, cases))
-    finally:
-        telemetry.force_flush()
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(evaluate, cases))
 
 
 def print_summary(report: dict[str, Any]) -> None:

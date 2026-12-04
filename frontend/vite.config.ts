@@ -6,7 +6,7 @@ import { defineConfig, loadEnv } from "vite";
 export default defineConfig(({ mode }) => ({
   server: {
     port: 3001,
-    // The backend only allows the CORS origin :5173, so the dev server forwards `/api` instead.
+    // Forwards `/api` to the backend so requests (and the owner cookie) stay same-origin.
     proxy: { "/api": loadEnv(mode, ".", "VITE_").VITE_API_URL || "http://127.0.0.1:8000" },
   },
   resolve: {

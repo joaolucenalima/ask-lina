@@ -3,7 +3,7 @@
   "judge_model": "claude-opus-5-5",
   "effort": "low",
   "prompt_version": "j1",
-  "labels_file": "C:\\Users\\bruna\\IdeaProjects\\didactic-octo-garbanzo\\evals\\calibration\\labels-dev.jsonl",
+  "labels_file": "evals/calibration/labels-dev.jsonl",
   "labels": 12,
   "unjudged": 0,
   "verdict_agreement": {

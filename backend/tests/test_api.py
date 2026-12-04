@@ -280,8 +280,8 @@ def test_cors_allows_only_the_local_frontend(index: CorpusIndex, settings: Setti
     preflight = {"Access-Control-Request-Method": "POST",
                  "Access-Control-Request-Headers": "content-type"}
 
-    allowed = client.options("/api/chat", headers={"Origin": "http://localhost:5173", **preflight})
-    assert allowed.headers["access-control-allow-origin"] == "http://localhost:5173"
+    allowed = client.options("/api/chat", headers={"Origin": "http://localhost:3001", **preflight})
+    assert allowed.headers["access-control-allow-origin"] == "http://localhost:3001"
     denied = client.options("/api/chat", headers={"Origin": "https://evil.example", **preflight})
     assert "access-control-allow-origin" not in denied.headers
 
@@ -534,7 +534,7 @@ def test_cors_allows_credentials_for_the_local_frontend(
 ) -> None:
     client, _ = make_client(index, settings, [])
     response = client.options("/api/sessions/x", headers={
-        "Origin": "http://localhost:5173", "Access-Control-Request-Method": "DELETE",
+        "Origin": "http://localhost:3001", "Access-Control-Request-Method": "DELETE",
     })
 
     assert response.headers["access-control-allow-credentials"] == "true"

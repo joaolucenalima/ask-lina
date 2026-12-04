@@ -13,7 +13,7 @@
     "official": "cdf7781c0e5b024ea8bf9dd2b47c974caff44424169414dee751bb204485b43a"
   },
   "embedding_model": "intfloat/multilingual-e5-small",
-  "trace_dir": "C:\\Users\\bruna\\IdeaProjects\\didactic-octo-garbanzo\\.data\\traces",
+  "trace_dir": ".data/traces",
   "filters": {
     "ids": null,
     "scenario": null,

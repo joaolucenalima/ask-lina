@@ -7,7 +7,6 @@
 **/.pytest_cache
 **/.ruff_cache
 **/.mypy_cache
-**/.logfire
 
 # Secrets: the API key comes from backend/.env at runtime (env_file), never baked in.
 **/.env
