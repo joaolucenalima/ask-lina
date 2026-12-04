@@ -1,0 +1,52 @@
+"""Request and response models of the HTTP API (phase 9)."""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.agent.escalation import Ticket
+from app.agent.memory import SESSION_ID
+from app.agent.schemas import LinaAnswer
+from app.retrieval.index import DocumentSummary
+
+AgentStatus = Literal["ready", "degraded", "no_api_key", "not_loaded"]
+
+
+class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: str | None = Field(
+        default=None, pattern=SESSION_ID.pattern,
+        description="Conversa (1–64 caracteres A-Z a-z 0-9 _ -); sem ela, não há memória.",
+    )
+    question: str = Field(min_length=1, description="Pergunta em português.")
+    reference_date: date = Field(description="Data em que a regra precisa estar vigente.")
+
+
+class ChatFinal(BaseModel):
+    """Payload of the `final` SSE event: the answer after the output guard."""
+
+    trace_id: str
+    answer: LinaAnswer
+    cache_hit: bool
+    latency_ms: int
+
+
+class HealthResponse(BaseModel):
+    status: str
+    tracing: bool
+    agent: AgentStatus
+    corpus_version: str | None
+
+
+class DocumentsResponse(BaseModel):
+    reference_date: date
+    corpus_version: str
+    documents: list[DocumentSummary]
+
+
+class EscalationsResponse(BaseModel):
+    tickets: list[Ticket]

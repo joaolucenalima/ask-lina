@@ -1,6 +1,8 @@
 import json
+from collections.abc import Iterator
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Self
 
 import anthropic
@@ -65,6 +67,17 @@ class FakeStream:
 
     def get_final_message(self) -> Message:
         return self.response
+
+    def __iter__(self) -> Iterator[SimpleNamespace]:
+        """Text events like the SDK's: a small delta plus the accumulated snapshot."""
+        for block in self.response.content:
+            if block.type != "text":
+                continue
+            snapshot = ""
+            for start in range(0, len(block.text), 9):
+                delta = block.text[start:start + 9]
+                snapshot += delta
+                yield SimpleNamespace(type="text", text=delta, snapshot=snapshot)
 
 
 class FakeMessages:

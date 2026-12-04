@@ -843,6 +843,7 @@ source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
     { name = "fastapi" },
+    { name = "jiter" },
     { name = "logfire" },
     { name = "pydantic" },
     { name = "pydantic-evals", extra = ["logfire"] },
@@ -865,7 +866,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic" },
-    { name = "fastapi" },
+    { name = "fastapi", specifier = ">=0.165" },
+    { name = "jiter" },
     { name = "logfire", specifier = ">=6.0.1,<7" },
     { name = "pydantic" },
     { name = "pydantic-evals", extras = ["logfire"], specifier = ">=2.77.0" },

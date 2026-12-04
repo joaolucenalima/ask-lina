@@ -41,6 +41,7 @@ from app.agent.guards.output_guard import (
     without_flagged_lines,
 )
 from app.agent.memory import ConversationMemory, Turn, check_session_id
+from app.agent.progress import Progress, ProgressListener
 from app.agent.schemas import (
     MODEL_ANSWER_SCHEMA,
     AgentResult,
@@ -225,13 +226,20 @@ class LinaAgent:
             },
         }
 
-    def _call(self, messages: list[dict[str, Any]]) -> Any:
+    def _call(self, messages: list[dict[str, Any]], progress: Progress | None = None) -> Any:
         with metadata_span(
             self.telemetry, "lina.model", model=self.settings.agent_model,
             effort=self.settings.agent_effort,
         ) as span:
             try:
                 with self.client.messages.stream(**self.request_params(messages)) as stream:
+                    if progress is not None and progress.enabled:
+                        # Text events carry the JSON written so far: its `answer` field is
+                        # the draft the client sees before the guarded final answer.
+                        for event in stream:
+                            snapshot = getattr(event, "snapshot", None)
+                            if getattr(event, "type", None) == "text" and isinstance(snapshot, str):
+                                progress.text(snapshot)
                     message = stream.get_final_message()
             except anthropic.AnthropicError as error:
                 failure = classify_api_error(error)
@@ -252,8 +260,14 @@ class LinaAgent:
     # --- entry point --------------------------------------------------------------------
 
     def answer(
-        self, question: str, reference_date: date, session_id: str | None = None
+        self,
+        question: str,
+        reference_date: date,
+        session_id: str | None = None,
+        listener: ProgressListener | None = None,
     ) -> AgentResult:
+        """`listener` receives live progress events (status, passages, draft deltas) from this
+        thread; see app/agent/progress.py. The returned answer is the only authoritative one."""
         if session_id is not None:
             check_session_id(session_id)
         with metadata_span(
@@ -261,7 +275,7 @@ class LinaAgent:
             effort=self.settings.agent_effort, prompt_version=PROMPT_VERSION,
             corpus_version=self.corpus_version,
         ) as span:
-            result = self._answer(question, reference_date, session_id)
+            result = self._answer(question, reference_date, session_id, Progress(listener))
             span.set_attributes({
                 "trace_id": result.trace.trace_id,
                 "action": result.answer.action,
@@ -281,7 +295,7 @@ class LinaAgent:
             return result
 
     def _answer(
-        self, question: str, reference_date: date, session_id: str | None
+        self, question: str, reference_date: date, session_id: str | None, progress: Progress
     ) -> AgentResult:
         started = perf_counter()
         trace = AgentTrace(
@@ -309,6 +323,7 @@ class LinaAgent:
             git_commit=self.settings.git_commit or revision.commit,
             git_dirty=None if self.settings.git_commit else revision.dirty,
         )
+        progress.status("started", "Analisando a pergunta…", trace_id=trace.trace_id)
 
         input_check = check_input(question, self.settings.max_question_chars)
         trace.guard.input_flags = input_check.flags
@@ -360,12 +375,13 @@ class LinaAgent:
             if cached is not None:
                 trace.cache_hit = True
                 trace.cached_trace_id = cached.trace_id
+                progress.status("cache", "Encontrei uma resposta já verificada para esta pergunta.")
                 answer = cached.answer.model_copy(deep=True)
                 return self._remember(
                     self._result(answer, trace, started, rec), input_check.text
                 )
 
-        answer = self._run_loop(self.index, input_check.text, history, trace, rec)
+        answer = self._run_loop(self.index, input_check.text, history, trace, rec, progress)
         if self._cacheable(answer, trace) and self.response_cache:
             self.response_cache.put(
                 key, answer, trace.trace_id, trace.corpus_version, PROMPT_VERSION,
@@ -426,6 +442,7 @@ class LinaAgent:
         history: Sequence[Turn],
         trace: AgentTrace,
         rec: TraceRecorder,
+        progress: Progress,
     ) -> LinaAnswer:
         reference_date = trace.reference_date
         executor = ToolExecutor(index, reference_date)
@@ -453,8 +470,11 @@ class LinaAgent:
         for _ in range(self.settings.agent_max_iterations):
             trace.iterations += 1
             call_started = perf_counter()
+            progress.new_attempt()
+            # No live draft once the question or a passage tried to give orders.
+            progress.drafts_allowed = not (trace.guard.input_flags or trace.guard.document_flags)
             try:
-                message = self._call(messages)
+                message = self._call(messages, progress)
             except anthropic.AnthropicError as error:
                 failure = classify_api_error(error)
                 trace.api_failures.append(failure)
@@ -499,9 +519,10 @@ class LinaAgent:
 
             if message.stop_reason == "tool_use":
                 messages.append({"role": "assistant", "content": message.content})
+                progress.tools(message.content)
                 try:
                     results, new_document_flags = self._run_tools(
-                        message, executor, retrieved, calculated, trace, rec
+                        message, executor, retrieved, calculated, trace, rec, progress
                     )
                 except ToolFailure as failure:
                     # Degraded mode: the index broke mid-question. Never go on without sources.
@@ -531,6 +552,7 @@ class LinaAgent:
                     format_retry_used = True
                     trace.errors.append("resposta fora do formato JSON; nova tentativa")
                     rec.emit("loop.retry", reason="invalid_format")
+                    progress.status("retrying", "Revisando a resposta…")
                     messages.append({"role": "assistant", "content": message.content})
                     messages.append(
                         {
@@ -549,6 +571,7 @@ class LinaAgent:
                     model_answer = None
                     trace.errors.append("excerpt não literal em todas as citações; nova tentativa")
                     rec.emit("loop.retry", reason="excerpt_not_literal", chunk_ids=misquoted)
+                    progress.status("retrying", "Revisando as citações da resposta…")
                     messages.append({"role": "assistant", "content": message.content})
                     messages.append({
                         "role": "user",
@@ -577,6 +600,8 @@ class LinaAgent:
             )
 
         trace.model_answer = model_answer
+        if model_answer is not None:
+            progress.status("checking", "Conferindo as citações da resposta…")
         with metadata_span(self.telemetry, "lina.guard") as span:
             answer = self._finalize(model_answer, retrieved, calculated, trace)
             span.set_attributes({
@@ -637,6 +662,7 @@ class LinaAgent:
         calculated: list[float],
         trace: AgentTrace,
         rec: TraceRecorder,
+        progress: Progress | None = None,
     ) -> tuple[list[dict[str, Any]], list[str]]:
         """Run every tool_use block and return all results in one user message, plus the
         injection flags found in passages not seen before."""
@@ -659,12 +685,14 @@ class LinaAgent:
                     "result_chunk_ids": [passage.chunk_id for passage in outcome.passages],
                 })
             new_chunk_flags: list[str] = []
+            new_passages: list[RetrievedPassage] = []
             for passage in outcome.passages:
                 # An effective copy wins over a history copy of the same chunk.
                 if passage.chunk_id not in retrieved or passage.is_effective:
                     retrieved[passage.chunk_id] = passage
                 if passage.chunk_id not in trace.retrieved_chunk_ids:
                     trace.retrieved_chunk_ids.append(passage.chunk_id)
+                    new_passages.append(passage)
                     flags = detect_injection(passage.text)
                     if flags:
                         trace.guard.document_flags.append(
@@ -672,6 +700,8 @@ class LinaAgent:
                         )
                         new_chunk_flags.append(trace.guard.document_flags[-1])
                         new_flags += [flag for flag in flags if flag not in new_flags]
+            if progress is not None:
+                progress.passages(new_passages)
             result_value = None
             if block.name == "calculate" and not outcome.is_error:
                 result_value = float(json.loads(outcome.content)["result"])

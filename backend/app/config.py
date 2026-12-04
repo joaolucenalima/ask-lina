@@ -69,6 +69,16 @@ class Settings(BaseSettings):
     # Server-side refusal fallback ("default" routing); the served model is recorded per case.
     judge_fallbacks: bool = True
 
+    # HTTP API (phase 9). Origins as JSON in the environment: '["http://localhost:5173"]'.
+    api_cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    # Requests per session (or per client address without a session) in a sliding window.
+    api_rate_limit_requests: int = 10
+    api_rate_limit_window_seconds: float = 60.0
+    # Transport cap only: above max_question_chars the input guard still abstains with a ticket.
+    api_max_question_chars: int = 8000
+    # Build the index and the agent when the server starts (tests inject their own agent).
+    api_load_agent: bool = True
+
     @property
     def resolved_trace_dir(self) -> Path:
         return self.trace_dir or self.data_dir / "traces"
