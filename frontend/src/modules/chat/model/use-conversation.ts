@@ -51,9 +51,10 @@ function useConversation(
           { sessionId: session, question, referenceDate },
           current.signal,
         )) {
-          ended ||= event.type === "final" || event.type === "failed";
+          const saved = event.type === "final" || event.type === "message-saved";
+          ended ||= saved || event.type === "failed";
           emit(event);
-          if (event.type === "final" && !current.signal.aborted) onFinal?.(session);
+          if (saved && !current.signal.aborted) onFinal?.(session);
           if (ended) break;
         }
         if (!ended) emit({ type: "failed", reason: "interrupted" });

@@ -9,6 +9,7 @@ type AnswerState =
   | { status: "pending"; message?: string; traceId?: string }
   | { status: "draft"; text: string; attempt: number; traceId?: string }
   | AnswerResult
+  | { status: "saved"; ticketId?: string }
   | { status: "incomplete"; message?: string; traceId?: string };
 
 type ConversationEntry = {
@@ -55,6 +56,8 @@ function reduceAnswer(answer: AnswerState, event: ChatEvent): AnswerState {
       }
       return { status: "draft", text: event.text, attempt: event.attempt, traceId };
     }
+    case "message-saved":
+      return { status: "saved", ticketId: event.ticketId };
     case "final":
       return event.result;
     case "failed":

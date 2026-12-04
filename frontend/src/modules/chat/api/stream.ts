@@ -1,4 +1,5 @@
 import { ApiError, streamSse } from "@/shared/api/api";
+import { z } from "zod";
 import type { SseMessage } from "@/shared/api/sse";
 import type { Source } from "@/shared/ui/lina/source-types";
 import type { AnswerAction, AnswerResult, ChatEvent } from "../model/events";
@@ -16,6 +17,8 @@ type ChatRequest = { sessionId: string; question: string; referenceDate: string 
 function sourceFileName(docId: string, version: string): string {
   return `${docId}-v${version.split(".")[0]}.md`;
 }
+
+const messageSavedSchema = z.object({ ticket_id: z.string().min(1) });
 
 const actions = {
   answer: "answered",
@@ -79,6 +82,12 @@ function toChatEvent({ event, data }: SseMessage): ChatEvent | null {
       return parsed.success
         ? { type: "delta", text: parsed.data.text, attempt: parsed.data.attempt }
         : null;
+    }
+    case "message_saved": {
+      const parsed = messageSavedSchema.safeParse(json);
+      return parsed.success
+        ? { type: "message-saved", ticketId: parsed.data.ticket_id }
+        : { type: "failed", reason: "invalid" };
     }
     case "final": {
       const parsed = finalEventSchema.safeParse(json);

@@ -39,11 +39,33 @@ class EscalationStore:
                 """
             )
 
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS conversation_handoffs (
+                    conversation_id TEXT PRIMARY KEY, ticket_id TEXT NOT NULL
+                )"""
+            )
+
+    def handoff(self, conversation_id: str) -> str | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT ticket_id FROM conversation_handoffs WHERE conversation_id = ?",
+                (conversation_id,),
+            ).fetchone()
+        return row[0] if row else None
+
+    def link(self, conversation_id: str, ticket_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                "INSERT OR IGNORE INTO conversation_handoffs VALUES (?, ?)",
+                (conversation_id, ticket_id),
+            )
+
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path)
 
     def create(
-        self, trace_id: str, question: str, reference_date: date, category: str, reason: str
+        self, trace_id: str, question: str, reference_date: date, category: str, reason: str,
+        conversation_id: str | None = None,
     ) -> Ticket:
         ticket = Ticket(
             ticket_id=f"TCK-{uuid.uuid4().hex[:8].upper()}",
@@ -63,6 +85,11 @@ class EscalationStore:
                     ticket.reason,
                 ),
             )
+            if conversation_id is not None:
+                connection.execute(
+                    "INSERT INTO conversation_handoffs VALUES (?, ?)",
+                    (conversation_id, ticket.ticket_id),
+                )
         return ticket
 
     def list(self, limit: int = 100) -> list[Ticket]:

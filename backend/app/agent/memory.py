@@ -19,6 +19,7 @@ Every method raises `redis.RedisError` when Redis is down: callers decide how to
 from __future__ import annotations
 
 import re
+import uuid
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
@@ -44,7 +45,7 @@ class Turn(BaseModel):
     reference_date: date
     question: str
     answer: str  # plain text: what goes back to the model as context
-    action: Action
+    action: Action | None
     flagged: bool
     # Full answer for the history panel: LinaAnswer + trace_id + cache_hit (None if unknown).
     payload: dict[str, Any] | None = None
@@ -154,6 +155,25 @@ class ConversationMemory:
             return True
         return cast(str | None, self.client.hget(key, "owner")) == owner
 
+    def conversation_id(self, session_id: str, owner: str) -> str | None:
+        key = self._conversation(session_id)
+        with self.client.pipeline() as pipe:
+            while True:
+                try:
+                    pipe.watch(key)
+                    if pipe.hget(key, "owner") != owner:
+                        return None
+                    existing = cast(str | None, pipe.hget(key, "conversation_id"))
+                    if existing:
+                        return existing
+                    identifier = uuid.uuid4().hex
+                    pipe.multi()
+                    pipe.hset(key, "conversation_id", identifier)
+                    pipe.execute()
+                    return identifier
+                except redis.WatchError:
+                    continue
+
     # --- turns ----------------------------------------------------------------------------
 
     def append(
@@ -162,7 +182,7 @@ class ConversationMemory:
         reference_date: date,
         question: str,
         answer: str,
-        action: Action,
+        action: Action | None,
         flagged: bool,
         payload: dict[str, Any] | None = None,
     ) -> None:
@@ -197,7 +217,7 @@ class ConversationMemory:
         """The last `limit` unflagged turns of the session, oldest first (model context)."""
         if limit <= 0:
             return []
-        return [turn for turn in self.messages(session_id) if not turn.flagged][-limit:]
+        return [turn for turn in self.messages(session_id) if not turn.flagged and turn.action is not None][-limit:]
 
     def owner_of(self, session_id: str) -> str | None:
         return cast(str | None, self.client.hget(self._conversation(session_id), "owner"))

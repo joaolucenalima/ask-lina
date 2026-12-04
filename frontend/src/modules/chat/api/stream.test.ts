@@ -21,6 +21,17 @@ describe("toChatEvent", () => {
     });
   });
 
+  it("accepts a saved user message as a terminal event", () => {
+    expect(toChatEvent(message("message_saved", { ticket_id: "TCK-1" }))).toEqual({
+      type: "message-saved",
+      ticketId: "TCK-1",
+    });
+    expect(toChatEvent(message("message_saved", {}))).toEqual({
+      type: "failed",
+      reason: "invalid",
+    });
+  });
+
   it("maps a valid final: camelCase, citations become sources", () => {
     const event = toChatEvent(
       message("final", finalPayload({ action: "abstain_and_escalate", ticketId: "ESC-1" })),

@@ -51,6 +51,11 @@ function ChatConversation({
   const send = (text: string) => {
     if (!bootstrapping) conversation.send(text, referenceDate);
   };
+  const handoffEntry =
+    entries.find(({ answer }) => answer.status === "escalated" && answer.ticketId) ??
+    entries.find(({ answer }) => answer.status === "saved" && answer.ticketId);
+  const handoffTicket =
+    handoffEntry && "ticketId" in handoffEntry.answer ? handoffEntry.answer.ticketId : undefined;
   const started = entries.length > 0;
   const threadRef = React.useRef<HTMLDivElement>(null);
   const composerRef = React.useRef<HTMLDivElement>(null);
@@ -100,49 +105,52 @@ function ChatConversation({
                       {entry.question.text}
                     </QuestionBubble>
                   </motion.div>
-                  <motion.div {...riseWhen(motionAllowed && index === entries.length - 1)}>
-                    <AnswerBlock
-                      status={entry.answer.status}
-                      text={"text" in entry.answer ? entry.answer.text : undefined}
-                      sources={"sources" in entry.answer ? entry.answer.sources : undefined}
-                      incompleteMessage={
-                        entry.answer.status === "incomplete" ? entry.answer.message : undefined
-                      }
-                      pendingMessage={
-                        entry.answer.status === "pending" ? entry.answer.message : undefined
-                      }
-                      onRetry={() => conversation.retry(entry.id)}
-                      selectedSourceId={selectedSourceId}
-                      onSelectSource={(id) => {
-                        if (!("sources" in entry.answer)) return;
-                        const docId = id.slice(entry.id.length + 1);
-                        const group = entry.answer.sources.filter(
-                          (candidate) => candidate.docId === docId,
-                        );
-                        if (group.length > 0) {
-                          onSelectSource?.(
-                            {
-                              id,
-                              docId,
-                              fileName: group[0]!.fileName,
-                              sources: group,
-                            },
-                            entry.answer.referenceDate,
-                          );
-                        }
-                      }}
-                      sourcePanelId={sourcePanelId}
-                      sourceIdPrefix={entry.id}
-                      answeredFor={
-                        entry.question.referenceDate === referenceDate
-                          ? undefined
-                          : entry.question.referenceDate
-                      }
-                    />
-                  </motion.div>
-                  {entry.answer.status === "escalated" && entry.answer.ticketId ? (
+                  {entry.answer.status !== "saved" &&
+                  !(handoffTicket && entry.answer.status === "pending") ? (
                     <motion.div {...riseWhen(motionAllowed && index === entries.length - 1)}>
-                      <ConversationEvent ticketId={entry.answer.ticketId} />
+                      <AnswerBlock
+                        status={entry.answer.status}
+                        text={"text" in entry.answer ? entry.answer.text : undefined}
+                        sources={"sources" in entry.answer ? entry.answer.sources : undefined}
+                        incompleteMessage={
+                          entry.answer.status === "incomplete" ? entry.answer.message : undefined
+                        }
+                        pendingMessage={
+                          entry.answer.status === "pending" ? entry.answer.message : undefined
+                        }
+                        onRetry={() => conversation.retry(entry.id)}
+                        selectedSourceId={selectedSourceId}
+                        onSelectSource={(id) => {
+                          if (!("sources" in entry.answer)) return;
+                          const docId = id.slice(entry.id.length + 1);
+                          const group = entry.answer.sources.filter(
+                            (candidate) => candidate.docId === docId,
+                          );
+                          if (group.length > 0) {
+                            onSelectSource?.(
+                              {
+                                id,
+                                docId,
+                                fileName: group[0]!.fileName,
+                                sources: group,
+                              },
+                              entry.answer.referenceDate,
+                            );
+                          }
+                        }}
+                        sourcePanelId={sourcePanelId}
+                        sourceIdPrefix={entry.id}
+                        answeredFor={
+                          entry.question.referenceDate === referenceDate
+                            ? undefined
+                            : entry.question.referenceDate
+                        }
+                      />
+                    </motion.div>
+                  ) : null}
+                  {entry === handoffEntry && handoffTicket ? (
+                    <motion.div {...riseWhen(motionAllowed && index === entries.length - 1)}>
+                      <ConversationEvent ticketId={handoffTicket} />
                     </motion.div>
                   ) : null}
                 </React.Fragment>
@@ -185,7 +193,13 @@ function ChatConversation({
               disabled={waiting || bootstrapping}
               onSubmit={send}
               className="w-full"
-              placeholder={waiting ? "Pergunta em andamento..." : undefined}
+              placeholder={
+                waiting
+                  ? handoffTicket
+                    ? "Salvando mensagem..."
+                    : "Pergunta em andamento..."
+                  : undefined
+              }
             />
           </div>
         </motion.div>
