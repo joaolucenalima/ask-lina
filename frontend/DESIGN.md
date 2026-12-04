@@ -58,3 +58,6 @@ Nunca como: **chat de IA / SaaS genérico**; **portal bancário burocrático** (
 - 2026-12-03 — Cores vêm da paleta do Penpot ("Lina Chatbot"), igual às paletas do `tokens.css`.
 - 2026-12-03 — Source Sans 3 mantida.
 - 2026-12-03 — Claro e escuro com botão; WCAG AA; prefers-reduced-motion; Phosphor Regular; transições rápidas e simples.
+- 2026-12-03 — Novo tom informativo (`info`, azul-petróleo) para status informativos, como versões futuras.
+- 2026-12-03 — A lista de Documentos usa selo suave de status: futura (info) e substituída (neutro). Isso reverte o "sem selo" só nessa página; nas respostas do chat o selo continua proibido.
+- 2026-12-03 — O aviso da leitura usa o `Alert` com tom neutro (substituída) ou info (futura), com a versão sucessora e a data.

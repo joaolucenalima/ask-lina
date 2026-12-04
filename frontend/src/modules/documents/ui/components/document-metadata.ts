@@ -7,13 +7,20 @@ function nextIsoDate(iso: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-function formatDocumentMetadata(document: CorpusDocument, status: DocumentStatus): string {
+function formatDocumentMetadata(
+  document: CorpusDocument,
+  status: DocumentStatus,
+  successor?: CorpusDocument,
+): string {
   let dateLabel: string;
 
   if (status === "future") {
     dateLabel = `entra em vigor em ${formatIsoDate(document.effectiveFrom)}`;
   } else if (status === "superseded" && document.effectiveUntil) {
-    dateLabel = `substituída em ${formatIsoDate(nextIsoDate(document.effectiveUntil))}`;
+    const supersededOn = formatIsoDate(nextIsoDate(document.effectiveUntil));
+    dateLabel = successor
+      ? `substituída pela ${successor.version} em ${supersededOn}`
+      : `substituída em ${supersededOn}`;
   } else if (document.effectiveUntil) {
     dateLabel = `em vigor até ${formatIsoDate(document.effectiveUntil)}`;
   } else {

@@ -178,3 +178,14 @@ export async function getDocument(ref: string): Promise<CorpusDocument | undefin
   const documents = await loadDocuments();
   return documents.find((document) => document.ref === ref);
 }
+
+export function findSuccessor(
+  documents: CorpusDocument[],
+  document: CorpusDocument,
+): CorpusDocument | undefined {
+  return documents.find((candidate) => candidate.supersedes === document.ref);
+}
+
+export async function getSuccessor(document: CorpusDocument): Promise<CorpusDocument | undefined> {
+  return findSuccessor(await loadDocuments(), document);
+}

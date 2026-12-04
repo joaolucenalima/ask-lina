@@ -118,6 +118,9 @@
   --color-error: var(--palette-error-800);
   --color-error-bg: var(--palette-error-50);
   --color-error-border: var(--palette-error-600);
+  --color-info: var(--palette-teal-800);
+  --color-info-bg: var(--palette-teal-50);
+  --color-info-border: var(--palette-teal-600);
   --color-tint-hover: color-mix(in srgb, var(--palette-neutral-800) 4%, transparent);
   --color-tint-selected: color-mix(in srgb, var(--palette-neutral-800) 10%, transparent);
   --color-tint-pressed: color-mix(in srgb, var(--palette-neutral-800) 17%, transparent);
@@ -176,6 +179,9 @@
   --color-error: var(--palette-error-300);
   --color-error-bg: var(--palette-error-900);
   --color-error-border: var(--palette-error-500);
+  --color-info: var(--palette-teal-300);
+  --color-info-bg: var(--palette-teal-900);
+  --color-info-border: var(--palette-teal-500);
   --color-tint-hover: color-mix(in srgb, var(--palette-neutral-100) 7%, transparent);
   --color-tint-selected: color-mix(in srgb, var(--palette-neutral-100) 15%, transparent);
   --color-tint-pressed: color-mix(in srgb, var(--palette-neutral-100) 22%, transparent);

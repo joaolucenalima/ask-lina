@@ -87,7 +87,7 @@
  *            bg-primary bg-primary-hover bg-primary-pressed text-on-primary outline-focus
  *            text-placeholder text-disabled (text-muted-foreground is the muted text colour)
  *            bg-event-icon-bg text-event-icon bg-source-highlight
- *            text-success bg-success-bg border-success-border (same for warning and error)
+ *            text-success bg-success-bg border-success-border (same for warning, error and info)
  *            bg-tint-hover bg-tint-selected bg-tint-pressed
  *            bg-glass-fill bg-glass-fill-subtle border-glass-stroke bg-glass-scrolled
  *            bg-nav-selected-bg bg-overlay
@@ -159,6 +159,9 @@
   --color-error: var(--color-error);
   --color-error-bg: var(--color-error-bg);
   --color-error-border: var(--color-error-border);
+  --color-info: var(--color-info);
+  --color-info-bg: var(--color-info-bg);
+  --color-info-border: var(--color-info-border);
   --color-tint-hover: var(--color-tint-hover);
   --color-tint-selected: var(--color-tint-selected);
   --color-tint-pressed: var(--color-tint-pressed);

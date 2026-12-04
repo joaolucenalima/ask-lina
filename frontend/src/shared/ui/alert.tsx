@@ -8,10 +8,11 @@ import {
 import { cn } from "@/shared/lib/utils";
 import { Icon } from "./icon";
 
-type AlertTone = "neutral" | "success" | "warning" | "error";
+type AlertTone = "neutral" | "info" | "success" | "warning" | "error";
 
 const toneConfig: Record<AlertTone, { icon: PhosphorIcon; chip: string }> = {
   neutral: { icon: Info, chip: "bg-fill-1 text-muted-foreground" },
+  info: { icon: Info, chip: "bg-info-bg text-info" },
   success: { icon: CheckCircle, chip: "bg-success-bg text-success" },
   warning: { icon: Warning, chip: "bg-warning-bg text-warning" },
   error: { icon: WarningCircle, chip: "bg-error-bg text-error" },
@@ -22,6 +23,8 @@ const alertClasses =
 
 type AlertProps = Omit<React.ComponentProps<"div">, "title"> & {
   tone?: AlertTone;
+  /** Overrides the tone's default icon. */
+  icon?: PhosphorIcon;
   title: React.ReactNode;
   /** Optional body text under the title. */
   description?: React.ReactNode;
@@ -36,13 +39,15 @@ type AlertProps = Omit<React.ComponentProps<"div">, "title"> & {
 function Alert({
   className,
   tone = "neutral",
+  icon: iconOverride,
   title,
   description,
   action,
   role,
   ...props
 }: AlertProps) {
-  const { icon, chip } = toneConfig[tone];
+  const { icon: toneIcon, chip } = toneConfig[tone];
+  const icon = iconOverride ?? toneIcon;
   return (
     <div
       data-slot="alert"
@@ -60,7 +65,7 @@ function Alert({
       >
         <Icon icon={icon} size="l" />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 basis-48 flex-col">
         <p data-slot="alert-title" className="text-small font-semibold">
           {title}
         </p>

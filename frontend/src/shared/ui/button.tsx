@@ -15,7 +15,7 @@ const buttonVariants = cva(
         text: "rounded-medium text-foreground hover:bg-tint-hover active:bg-tint-pressed data-disabled:text-disabled",
         icon: "rounded-full text-foreground hover:bg-tint-hover active:bg-tint-pressed data-disabled:text-disabled",
         glass:
-          "rounded-full border-glass-stroke bg-glass-fill-subtle font-normal text-foreground hover:border-divider hover:bg-glass-scrolled active:border-border active:bg-glass-scrolled active:shadow-[inset_0_0_0_1px_var(--color-border)] data-disabled:text-disabled",
+          "rounded-full border-glass-stroke bg-glass-fill-subtle font-normal text-foreground transition-[background-color,border-color,box-shadow] duration-(--duration-open) hover:bg-glass-scrolled active:border-border active:bg-glass-scrolled active:shadow-[inset_0_0_0_1px_var(--color-border)] data-disabled:text-disabled",
       },
       size: {
         s: "h-control-s text-caption [&_svg:not([class*='size-'])]:size-icon-s",

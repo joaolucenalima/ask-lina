@@ -1,7 +1,7 @@
 import { FileText } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import linaWaving from "../../../../../assets/lina-ola.png";
-import { ENTRANCE_STEP, liftProps, rise } from "@/shared/lib/motion";
+import { ENTRANCE_STEP, pressProps, rise } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
@@ -69,7 +69,7 @@ function WelcomeSuggestions({
               key={suggestion}
               {...rise(SUGGESTIONS_DELAY + ENTRANCE_STEP * (index + 1), 8)}
             >
-              <motion.div {...liftProps} className="inline-flex">
+              <motion.div {...pressProps} className="inline-flex">
                 <Button variant="glass" size="s" onClick={() => onSelect(suggestion)}>
                   <Icon icon={FileText} size="s" />
                   {suggestion}
