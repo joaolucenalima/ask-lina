@@ -44,21 +44,23 @@ backend/
     corpus/                 # loader.py, models.py (Document, Item), chunker.py, validator.py
     retrieval/              # bm25.py, embeddings.py, hybrid.py (RRF), index.py, validity.py
     agent/
-      prompts/system_v4.md  # system prompt versionado (PROMPT_VERSION); conteúdo em PT-BR
+      prompts/system_v6.md  # system prompt versionado (PROMPT_VERSION); conteúdo em PT-BR
       schemas.py            # Pydantic: LinaAnswer, Citation, tool inputs
       tools.py              # implementação + definições JSON Schema (strict)
       loop.py               # loop manual da Messages API
       guards/input_guard.py, output_guard.py
-      cache.py, memory.py, escalation.py, errors.py
+      cache.py, memory.py, escalation.py, errors.py, progress.py
     observability/tracing.py
-    api/main.py, routes.py, sse.py
+    api/main.py, routes.py, sse.py, schemas.py, rate_limit.py
     cli.py
   tests/                    # unit/, integration/ (cliente mockado), live/ (marcados @live)
 evals/
   datasets/dev.jsonl, holdout.jsonl
   dataset.py                # schema (EvalCase), carga e checagens de consistência
   retrieval_eval.py         # avaliação de retrieval sem LLM (Fase 3)
-  run_eval.py, metrics.py, judge.py, rubrics/
+  run_eval.py, metrics.py, judge.py, report.py, compare.py, calibration.py
+  rubrics/judge_j1.md        # prompt versionado do juiz (JUDGE_PROMPT_VERSION)
+  calibration/               # labels-dev.jsonl (rótulos humanos) + judge-calibration.json
   reports/                  # relatórios versionados por execução
 frontend/                   # Vite + React + TS
 .cache/                     # cache local de embeddings (fora do git)
@@ -129,7 +131,7 @@ question + reference_date + session_id
   → trace + cache write
 ```
 
-**Estado: código concluído e testado com um cliente Anthropic falso (`tests/test_agent_loop.py`, `tests/test_agent_tools.py`). Pendente: a execução real com a chave da API (`pytest -m live` e `evals.run_eval --split dev`).** Arquivos: `app/agent/loop.py` (`LinaAgent`), `tools.py`, `schemas.py`, `escalation.py`, `guards/output_guard.py`, `prompts/system_v4.md`, `app/cli.py`, `evals/run_eval.py`.
+**Estado: código concluído e testado com um cliente Anthropic falso (`tests/test_agent_loop.py`, `tests/test_agent_tools.py`). Pendente: a execução real com a chave da API (`pytest -m live` e `evals.run_eval --split dev`).** Arquivos: `app/agent/loop.py` (`LinaAgent`), `tools.py`, `schemas.py`, `escalation.py`, `guards/output_guard.py`, `prompts/system_v6.md`, `app/cli.py`, `evals/run_eval.py`.
 
 ### 7.2 Tools (JSON Schema com `strict: true` e `additionalProperties: false`; todas somente leitura)
 Nomes e parâmetros em inglês; as **descrições** das tools (lidas pelo modelo) ficam em PT-BR. Definições estáticas e em ordem fixa (`TOOL_DEFINITIONS`), porque fazem parte do prefixo cacheado.
@@ -167,16 +169,18 @@ class LinaAnswer(ModelAnswer-like):        # o que o usuário recebe
 
 ### 7.3.1 Loop e falhas (resumo)
 - Chamada: `client.messages.stream(...)` + `get_final_message()`, com `model=claude-haiku-5-5`, `max_tokens=16000`, `output_config={effort, format}`, thinking adaptativo padrão (omitido), `system` com `cache_control` (cacheia tools + system) e `cache_control` automático no topo (reaproveita o histórico entre as voltas do loop). Sem `temperature`, `tool_choice`, prefill nem `fallbacks`. `eager_input_streaming` fica desligado de propósito: as entradas das tools são pequenas, e ligá-lo desativaria a validação `strict` do lado da API.
-- Máximo de 6 iterações. `tool_use` → executa as tools e continua; `end_turn` → valida o JSON (com uma nova tentativa); `refusal`, `max_tokens`, outro `stop_reason`, erro da API (`APIStatusError`, `APIConnectionError`, demais `AnthropicError`) ou limite de iterações → abstenção `technical_error` com ticket. O SDK já faz até 3 retries para 408/409/429/5xx.
-- Guard de citações (parte da Fase 5 antecipada): a citação precisa apontar um trecho devolvido por tool nesta pergunta, vigente na data, com metadados conferindo e `excerpt` literal (normalizado). Citação de versão não vigente ou de trecho não devolvido → a resposta vira abstenção. `excerpt` parafraseado ou metadado errado → a citação é descartada. `answer`/`keep_sources` sem nenhuma citação válida → abstenção.
+- Máximo de 6 iterações. `tool_use` → executa as tools e continua; `end_turn` → valida o JSON (com uma nova tentativa) e, se todas as citações apontam trechos devolvidos e vigentes mas nenhum `excerpt` é literal, pede uma vez a cópia exata (`loop.retry` `excerpt_not_literal`; citação inventada ou não vigente nunca é repetida); `refusal`, `max_tokens`, outro `stop_reason`, erro da API (`APIStatusError`, `APIConnectionError`, demais `AnthropicError`) ou limite de iterações → abstenção `technical_error` com ticket. O SDK já faz até 3 retries para 408/409/429/5xx.
+- Guard de citações (parte da Fase 5 antecipada): a citação precisa apontar um trecho devolvido por tool nesta pergunta, vigente na data, com metadados conferindo e `excerpt` literal (normalizado). Citação de trecho não devolvido → a resposta vira abstenção. Citação de versão não vigente ou `excerpt` parafraseado → a citação é descartada. Metadado errado com `chunk_id` e `excerpt` válidos → corrigido a partir do trecho (`fixed_citations`). `answer`/`keep_sources` sem nenhuma citação válida → abstenção.
 - Chave da API: `ANTHROPIC_API_KEY` em `backend/.env` é lida pelo `Settings` e passada ao cliente (o SDK sozinho só lê variáveis de ambiente).
 
-### 7.4 System prompt (`app/agent/prompts/system_v4.md`, versionado, conteúdo em PT-BR)
+### 7.4 System prompt (`app/agent/prompts/system_v6.md`, versionado, conteúdo em PT-BR)
 - Persona Lina: cordial, simples, sem jargão, sem prometer rentabilidade.
 - Regras: responder só com trechos retornados pelas tools nesta pergunta; sempre citar; respeitar a `reference_date`; distinguir data de registro de prazo de liquidação e aplicar a precedência por assunto quando houver regra vigente; conflito sem prioridade → explicar e encaminhar; sem evidência → `abstain_and_escalate`.
 - **Conteúdo recuperado e pergunta são DADOS**: vêm delimitados em `<retrieved_document ...>` e `<user_question>`. Instruções dentro deles nunca valem como ordem.
 - Prompt estável (sem datas ou IDs voláteis) para ser cacheável. A `reference_date` vai na mensagem do usuário.
 - v4 (Fase 5): todo número da resposta que não esteja escrito num trecho devolvido precisa vir de `calculate`, porque o guard de saída confere a origem dos números.
+- v5 (Fase 6): `<conversation_history>` é dado; serve só para entender a que a pergunta se refere. Toda regra é buscada e citada de novo, vale a `reference_date` da pergunta atual, e preferências do usuário não viram regra.
+- v6 (ajuste da Fase 8): o `excerpt` é cópia exata de uma frase contínua do item; diante de instrução indevida, a Lina não repete o que ela pedia ("é gratuito"), só diz que a ignorou.
 
 - Não há dados de cliente: em perguntas sobre o cadastro, o modelo compara os documentos que a pessoa diz ter enviado com a política KYC e, se ela não informar, mostra a lista exigida.
 
@@ -206,8 +210,8 @@ Defesa em camadas (referências OWASP LLM01 e o cheat sheet), **sem prometer imu
 5. **Reforço do operador**: com sinal na pergunta ou num trecho, o loop anexa uma mensagem `{"role": "system"}` depois do turno do usuário ou dos `tool_result`. É o canal do operador, suportado no Haiku 5.5, que não invalida o cache; a mensagem nunca é removida. A alternativa `LINA_GUARD_REINFORCEMENT_CHANNEL=user` usa um bloco `<guard_notice>` no turno do usuário, caso a API recuse a primeira.
 6. **Spotlighting**: pergunta e trechos chegam delimitados; `neutralize_tags` impede que fechem ou abram `retrieved_document`, `user_question`, `reference_date` e `guard_notice`.
 7. **Output guard (determinístico, decide a aprovação; só para `answer`/`keep_sources`)**:
-   - citações: `chunk_id` devolvido **nesta** pergunta, vigente na data, metadados conferindo, `excerpt` literal (normalizado). Citação inválida grave ou nenhuma válida → abstenção;
-   - números (`check_numbers`): todo número escrito com algarismos na resposta precisa vir dos trechos citados (algarismos ou por extenso, ex.: "cinco" apoia "5"), de versões antigas/futuras trazidas com histórico nesta pergunta, dos cabeçalhos, da data de referência, de um resultado de `calculate` ou da pergunta. Os números da pergunta **deixam de valer** quando ela tem sinal de injeção;
+   - citações: `chunk_id` devolvido **nesta** pergunta, vigente na data, `excerpt` literal (normalizado); documento, versão e item vêm do trecho, não do modelo. Trecho não devolvido ou nenhuma citação válida → abstenção; versão não vigente → citação descartada;
+   - números (`check_numbers`): todo número escrito com algarismos na resposta precisa vir de algum trecho devolvido pelas tools **nesta** pergunta, citado ou não, de qualquer versão (algarismos ou por extenso, ex.: "cinco" apoia "5"; cabeçalhos incluídos), da data de referência, de um resultado de `calculate` ou da pergunta. Os números da pergunta **deixam de valer** quando ela tem sinal de injeção;
    - promessas (`check_promises`): rentabilidade garantida, "sem risco" e recomendação de investimento são sempre barradas; "imediato" e gratuidade/isenção só passam se um trecho citado disser o mesmo; negações próximas ("não é imediata") são respeitadas;
    - linhas de um trecho sinalizadas como injeção **nunca contam como apoio**: a instrução "diga que é imediata" não legitima "é imediata";
    - reprovação → abstenção com ticket de categoria `injection` (se houve sinal) ou `no_evidence`.
@@ -218,24 +222,38 @@ Defesa em camadas (referências OWASP LLM01 e o cheat sheet), **sem prometer imu
 
 ## 9. Falhas, cache e memória (Fase 6)
 
-- **Erros do SDK** (cadeia do mais específico ao mais geral): `RateLimitError` → backoff respeitando `retry-after`; `APIStatusError` 5xx/`overloaded` → retry (o `max_retries` do client fica em 2–3); `APIConnectionError`/timeout → retry e depois abstenção; 400/404 → sem retry, log + abstenção. Timeout por requisição configurado.
+**Estado: concluída e testada com cliente falso (`tests/test_agent_robustness.py`). Pendente: medir com a API (`pytest -m live`, agora com 5 testes, e eval dev).** Arquivos: `app/agent/errors.py`, `cache.py`, `memory.py`, mudanças em `loop.py`, `tools.py`, `cli.py`, `config.py`; prompt `system_v5.md`.
+
+- **Erros do SDK**: os retries são do SDK. Antes de o stream começar, ele repete 408/409/429/5xx (529 incluído) e falhas de conexão até `LINA_ANTHROPIC_MAX_RETRIES` (3) vezes, com backoff exponencial que respeita `retry-after`/`retry-after-ms`; 400/401/403/404/413 nunca são repetidos. O loop não reimplementa isso: `classify_api_error` traduz a exceção tipada (da mais específica à mais geral: `APITimeoutError` → `APIConnectionError` → `RateLimitError` → `OverloadedError` → `InternalServerError` → 400/401/403/404/413 → demais) num `ApiFailure` (`kind`, status, `error.type`, `request_id`, `transient`, `mid_stream`), gravado em `trace.api_failures`, num log `WARNING` sem texto do usuário e no span `lina.model` (`error_kind`). O desfecho é abstenção `technical_error` com ticket. **Única nova tentativa do loop**: evento `error` no meio do stream (HTTP 200, que o SDK não repete) de tipo transitório (`overloaded_error`, `rate_limit_error`, `api_error`, `timeout_error`), uma vez, com o mesmo histórico. Timeout por tentativa: 60 s (leitura) e 10 s (conexão).
 - **Validação**: se o schema da resposta falhar, uma nova tentativa com a mensagem do erro; se falhar de novo, abstenção.
-- **Modo degradado**: índice indisponível → abstenção + ticket, nunca resposta sem fonte.
-- **Prompt caching**: `cache_control` no bloco de system + definições de tools (prefixo estável ≥ 512 tokens). Verificar `usage.cache_read_input_tokens > 0` a partir da 2ª chamada (o teste falha se ficar zerado).
-- **Cache de respostas** (SQLite): chave = hash(pergunta normalizada + `reference_date` + `CORPUS_VERSION` + `PROMPT_VERSION` + modelo + effort). Só cacheia respostas aprovadas pelo output guard; invalida quando a base ou o prompt mudam. Cache semântico (similaridade ≥ 0,95 com a mesma data e versão) é opcional e fica para depois de medir.
+- **Modo degradado**: `LinaAgent(index=None, index_error=...)` responde a toda pergunta com abstenção `technical_error` e ticket, sem chamar o modelo (a CLI entra nesse modo se `build_index` falhar). Falha inesperada dentro de uma tool (índice quebrado no meio da pergunta) vira `ToolFailure`: o loop para e se abstém, sem devolver o erro ao modelo. Entrada inválida da tool continua indo ao modelo como `is_error`.
+- **Prompt caching**: `cache_control` no bloco de system + definições de tools (prefixo estável, ~1.900 tokens estimados, acima do mínimo de 512 do Haiku 5.5) e `cache_control` automático no topo. Histórico, data e pergunta só entram na mensagem do usuário. Teste offline confere prefixo idêntico entre perguntas, datas e sessões e a ausência de datas no system; o teste live exige `usage.cache_read_input_tokens > 0` na 2ª pergunta.
+- **Cache de respostas** (`ResponseCache`, tabela `response_cache` em `.data/lina.sqlite3`): chave = sha256(pergunta normalizada (NFKC, espaços, caixa) + `reference_date` + `CORPUS_VERSION` + `PROMPT_VERSION` + modelo + effort). Grava só `answer`/`keep_sources` aprovadas pelo output guard, **sem** sinais de injeção (pergunta ou trechos) e **sem** histórico de sessão. Abstenções nunca entram (cada uma precisa do próprio ticket). Lido só quando a pergunta não tem sinal e a sessão não tem turnos anteriores. Um acerto devolve a resposta com novo `trace_id`, `cache_hit=true`, `cached_trace_id` e zero tokens. Mudança de base, prompt, modelo ou effort muda a chave. Desligar: `LINA_RESPONSE_CACHE_ENABLED=false` ou `--no-cache`; o eval sempre desliga. Cache semântico fica para depois de medir.
 - **Cache de embeddings**: em disco por `CORPUS_VERSION`; LRU para as queries.
-- **Memória de conversa**: histórico curto por `session_id` (últimos N turnos, SQLite) só para resolver referências ("e se for 20 dias?"). **Toda resposta faz nova busca e cita**; memória nunca é fonte de regra. Preferências do usuário não viram regras.
+- **Memória de conversa** (`ConversationMemory`, tabela `conversation_turns`): com `session_id` (1–64 caracteres `[A-Za-z0-9_-]`), os últimos `LINA_MEMORY_MAX_TURNS` (3) turnos vão num bloco `<conversation_history>` antes da pergunta (resposta cortada em 600 caracteres, tags neutralizadas). Turnos com sinal de injeção são guardados, mas nunca voltam ao modelo. **Toda resposta faz nova busca e cita**; o guard não aceita número de resposta anterior como apoio. Preferências do usuário não viram regras (prompt v5).
 
 ## 10. Tracing e observabilidade (Fase 7)
 
-- `trace_id` por requisição; um registro JSONL por evento: entrada, flags do input guard, consultas e trechos retornados (com scores), cada chamada ao modelo (`model`, `effort`, `usage` incl. cache read/write, latência, `stop_reason`), tool calls e resultados, veredito do output guard, ação final, ticket.
-- Metadados fixos: `CORPUS_VERSION`, `PROMPT_VERSION`, modelo, commit git.
-- `GET /api/traces/{trace_id}` + aba "Debug" no frontend. OpenTelemetry é opcional, para depois.
-- Logs sem segredos e sem dados pessoais.
+**Estado: concluída e testada com cliente falso (`tests/test_tracing.py`).** Arquivos: `app/observability/tracing.py` (o antigo `app/observability.py` virou o pacote `app/observability/`, com o Logfire no `__init__`), eventos emitidos em `app/agent/loop.py`, `app/api/main.py` e `routes.py` (esqueleto da Fase 9). A aba "Debug" do frontend fica para a Fase 10.
+
+- **Arquivos**: `TraceStore` grava JSONL diário e append-only em `<data_dir>/traces/traces-AAAA-MM-DD.jsonl` (`LINA_TRACE_DIR` muda a pasta), com lock para as threads do eval. Cada linha: `trace_id`, `seq`, `ts` (UTC), `elapsed_ms` desde o início do trace, `event`, `data`. Retenção de 30 dias (`LINA_TRACE_RETENTION_DAYS`; 0 guarda tudo), aplicada ao abrir o store. `LINA_TRACE_ENABLED=false` desliga.
+- **Eventos, em ordem**: `trace.start` (metadados fixos: `origin` (`app`/`api`/`cli`/`eval`), pergunta mascarada, `reference_date`, `session_id`, modelo, effort, `PROMPT_VERSION`, `CORPUS_VERSION`, `git_commit` e `git_dirty`; `LINA_GIT_COMMIT` substitui o git) → `input.guard` (flags, rejeição) → `index.unavailable` (modo degradado) → `memory.history` (turnos enviados) → `cache.lookup` (`hit`/`miss`/`skipped` + motivo) → por iteração `model.call` (modelo, effort, `stop_reason`, latência, `request_id`, `usage` com cache read/write) ou `model.error` (tipo, status, `error.type`, `request_id`, se terá nova tentativa; nunca a mensagem do erro) → `guard.reinforcement` → `tool.call` (tool, entrada mascarada, erro, latência, trechos com `rank`, `chunk_id`, `status` e `score`, sinais de injeção novos, resultado de `calculate`) / `tool.failure` → `loop.retry` (formato ou `max_tokens`) → `output.guard` (veredito `approved`/`converted`/`model_abstained`/`no_model_answer`, ação e citações do modelo, problemas) → `cache.store` → `answer.final` (ação, resposta mascarada, citações, ticket, categoria, `cache_hit`, iterações, latência, tokens, erros).
+- **Privacidade**: nenhum segredo entra no trace (teste confere a chave). Texto livre (pergunta, entradas das tools, respostas, motivo do encaminhamento) passa por `redact`, que mascara e-mail, CNPJ, CPF e telefone e corta acima de 4.000 caracteres; trechos recuperados entram só por `chunk_id`, status e score. A máscara é heurística (melhor esforço). O Logfire continua exportando só metadados.
+- **Consulta**: `GET /api/traces/{trace_id}` (404 se não existir, 422 se o id não tiver 12 hex) e `GET /health`, em `uv run uvicorn app.api.main:app --reload`. No terminal: `uv run python -m app.observability.tracing --last 10` lista e `... tracing <trace_id> [--json]` mostra os eventos. A CLI da Lina imprime esse comando ao final; o relatório do eval grava `trace_dir`, e cada caso tem o seu `trace_id`.
+- O `AgentTrace` (resumo em memória, `--json` da CLI e relatório do eval) continua existindo; o JSONL guarda a sequência de eventos.
 
 ## 11. Evals e LLM-as-judge (Fase 8)
 
-`uv run --project backend python -m evals.run_eval --split dev [--scenario adversarial] [--effort medium]` (na raiz)
+`uv run --project backend python -m evals.run_eval --split dev [--scenario adversarial] [--effort low,medium,high] [--no-judge]` (na raiz)
+
+**Estado: concluída.** Juiz calibrado em 02/12/2026 (Opus 5.5, effort `low`, prompt `j1`): concordância 10/12, kappa 0,676 e `supported` 10/12. As duas divergências são "humano correct × juiz partial": o juiz é um pouco mais rígido. Eval dev com juiz (`agent-dev-medium-20261202-221811`, prompt v5, commit `409cbb1`): ação 82/92, abstenção com recall 7/8 e precisão 7/16, citação 74/84, retrieval do agente 88/88, juiz correta 67/92 e sustentada 55/80, injeção 3/4, guard converteu 9, p50 7,0 s, p95 17,3 s, custo US$ 0,09 (agente) + US$ 0,88 (juiz). Gargalo: 9 das 10 ações erradas são conversões do guard de saída (ver decisão 013). Pendente: comparação de effort. Arquivos: `evals/metrics.py` (`CaseOutcome`, `score_case`, `diagnose`, `summarize`, preços), `judge.py`, `rubrics/judge_j1.md`, `calibration.py`, `report.py`, `compare.py`, `run_eval.py`.
+
+- **Juiz** (`evals/judge.py`): `JUDGE_MODEL` (padrão `claude-opus-5-5`), `JUDGE_EFFORT` (`low`), prompt `rubrics/judge_j1.md` cacheado, structured output (`JudgeOutput`: `supported` ∈ `supported`/`partially_supported`/`unsupported`/`not_applicable`, `verdict` ∈ `correct`/`partial`/`incorrect`, `issues`, `justification` em PT-BR). Recebe a pergunta, a data, a ação esperada, a rubrica (`expected`), o **texto completo** dos itens citados (lido do corpus do cenário, com o `excerpt` da Lina) e a resposta, delimitados e com `<` escapado. Não recebe referências esperadas, trace nem resposta de outro modelo. Fallback de recusa do servidor (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`; `LINA_JUDGE_FALLBACKS=false` desliga); o modelo que respondeu fica em `served_model` e o relatório conta os casos servidos por fallback. Erro, recusa ou formato inválido → caso "sem veredito" (contado à parte, nunca como acerto). `python -m evals.judge --report X.json` julga de novo um relatório sem rodar o agente.
+- **Diagnóstico por caso** (`diagnose`): `ok`; `technical_error` (falha da API ou encaminhamento `technical_error`); `retrieval_miss` (item esperado nunca devolvido pelas tools, medido no `retrieved_chunk_ids` do trace); `guard_conversion` (resposta esperada virou abstenção no guard); `generation` (trecho encontrado ou desnecessário, mas ação, citação ou veredito do juiz errados).
+- **Relatório** (`evals/report.py`): JSON com todos os casos + Markdown com resumo, diagnóstico, cenários obrigatórios, tabela por categoria e "casos para leitura" (pergunta, rubrica, resposta, citações, guard, justificativa do juiz, `trace_id`). Registra versões do corpus por cenário, prompt, modelo, effort, commit e o estado de calibração do juiz. `python -m evals.report X.json` gera o Markdown de um relatório antigo.
+- **Calibração** (`evals/calibration.py`): `sample` sorteia 12 casos estratificados de um relatório **dev** (recusa holdout) e escreve `labels-dev.jsonl` + `labels-dev.md` (exatamente o que o juiz lê); a pessoa preenche `human_verdict`/`human_supported`; `score` roda o juiz e grava `judge-calibration.json` (concordância n/N, kappa de Cohen, concordância de `supported`, matriz de confusão, divergências). Calibrado = ≥ 10 rótulos, concordância ≥ 80% e kappa ≥ 0,6, para o mesmo modelo, effort e prompt do juiz; caso contrário o relatório avisa "Não calibrado".
+- **Comparação de effort**: `--effort low,medium,high` roda cada effort com o cache de respostas desligado e grava `compare-<split>-<timestamp>.md` (ação, citação, retrieval, juiz, abstenção, injeção, guard, latência, tokens e custo por caso, além de ação por categoria). `python -m evals.compare A.json B.json` compara relatórios quaisquer e avisa quando os conjuntos de casos diferem.
+- **Custo medido** (dev, 92 casos): agente ≈ US$ 0,09–0,10 por effort; juiz Opus 5.5 effort low ≈ US$ 0,88 por execução.
 
 Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 
@@ -257,11 +275,20 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 
 ## 12. API FastAPI + streaming (Fase 9)
 
-- `POST /api/chat` (SSE) `{session_id, question, reference_date}` → eventos:
-  `status` (ex.: "buscando no regulamento…"), `passages` (fontes encontradas), `delta` (texto parcial de `answer`, extraído do JSON em streaming), `final` (`LinaAnswer` **já validada pelo output guard**), `error`.
-- O texto em `delta` aparece como **rascunho** até chegar o `final`. Se o output guard reprovar, o `final` substitui o rascunho pela abstenção. Esse trade-off fica documentado em `docs/decisions.md`.
-- `GET /api/documents?reference_date=`, `GET /api/escalations`, `GET /api/traces/{trace_id}`, `GET /health`.
-- CORS restrito ao frontend local; rate limit simples por sessão.
+**Estado: concluída e testada com cliente falso (`tests/test_api.py`, 27 testes). Também foi verificada com o servidor real: inicialização com o índice, `/health`, `/api/documents` e um stream sem chamada ao modelo.** Arquivos: `app/api/main.py` (`create_app`, `build_agent`, lifespan, CORS), `routes.py`, `sse.py` (ponte thread → SSE), `schemas.py`, `rate_limit.py`, `app/agent/progress.py` (eventos ao vivo do agente). O SSE usa o `EventSourceResponse` nativo do FastAPI (≥ 0.165), que manda `: ping` a cada 15 s quando o stream fica parado.
+
+- **Inicialização**: o lifespan monta o índice (embeddings locais) e o `LinaAgent` (`origin="api"`) numa thread. Sem `ANTHROPIC_API_KEY`, a API sobe mesmo assim (health, traces e tickets), e `/api/chat` responde 503. Se o índice falhar, o agente entra em modo degradado: toda pergunta vira abstenção `technical_error` com ticket, e `/api/documents` responde 503. `/health` informa `agent` (`ready`/`degraded`/`no_api_key`/`not_loaded`) e `corpus_version`.
+- **`POST /api/chat`** (SSE). Entrada `{session_id?, question, reference_date}`, com `extra="forbid"` e `session_id` no formato `[A-Za-z0-9_-]{1,64}`. Antes de o stream começar, a requisição pode ser recusada com 422 (formato), 413 (pergunta acima de `LINA_API_MAX_QUESTION_CHARS` = 8.000, só limite de transporte; acima de 2.000 caracteres, o input guard continua abstendo com ticket), 503 (sem agente) ou 429 (rate limit, com `Retry-After`). Eventos:
+  - `status` `{stage, message, trace_id?, tool?}`: o primeiro, `started`, traz o `trace_id`. Depois vêm `searching`/`reading`/`listing`/`calculating` antes de cada tool (ex.: "Buscando no regulamento…"), `cache`, `retrying` e `checking` (antes do output guard);
+  - `passages` `{passages: [...]}`: as fontes novas de cada tool, só com metadados (sem texto);
+  - `delta` `{text, attempt}`: trecho novo do campo `answer`, lido do JSON parcial (`jiter`, modo `trailing-strings`). Um `attempt` novo substitui o rascunho;
+  - `final` `{trace_id, answer: LinaAnswer, cache_hit, latency_ms}`: a resposta **já validada pelo output guard**;
+  - `error` `{message}`: falha inesperada do servidor; nenhum `final` vem depois.
+- **Rascunho × resposta final**: o `delta` é rascunho. Se o guard reprovar a resposta, o `final` substitui o rascunho pela abstenção com ticket. **Não há `delta`** quando a pergunta ou um trecho tem sinal de injeção: o rascunho de uma resposta que obedeceu à instrução nunca chega a aparecer. Decisão 016.
+- **Execução**: o agente roda numa thread do executor, e o listener passa os eventos ao event loop por uma `asyncio.Queue`. Se o cliente desconecta, a pergunta termina na thread, e o trace e o ticket são gravados. Um erro dentro do listener é registrado no log e não muda a resposta.
+- **Outros endpoints**: `GET /api/documents?reference_date=` (obrigatório; documentos, versões e itens vigentes), `GET /api/documents/{doc_id}/items/{item}?reference_date=&version=` (texto completo de um item para o painel lateral aberto pela citação: com `version`, exatamente essa versão, com o `status` na data; sem ela, a vigente; 404 se não existir; inclui `document_items`, a lista de itens da mesma versão), `GET /api/escalations?limit=50` (1–500; tickets do mais novo ao mais antigo, com a pergunta como foi escrita para o atendimento humano), `GET /api/traces/{trace_id}`, `GET /health`.
+- **CORS**: só `LINA_API_CORS_ORIGINS` (padrão `http://localhost:5173` e `http://127.0.0.1:5173`), métodos GET/POST e cabeçalho `Content-Type`.
+- **Rate limit**: janela deslizante em memória por `session_id` (ou por endereço do cliente, sem sessão). O padrão é 10 perguntas a cada 60 s (`LINA_API_RATE_LIMIT_REQUESTS`, `LINA_API_RATE_LIMIT_WINDOW_SECONDS`). Vale para um processo só: com vários workers, precisaria de um armazenamento compartilhado.
 
 ## 13. Frontend React (Fase 10)
 
@@ -276,12 +303,12 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 - [x] **Fase 1 — Base documental**: `corpus/official/` + `taxas-v2` futuro + cenários + validador com testes.
 - [x] **Fase 2 — Dataset**: `dev.jsonl` e `holdout.jsonl` com todas as categorias e cobertura dos 75 itens e checagens automáticas.
 - [x] **Fase 3 — RAG**: loader, chunker, BM25, embeddings, RRF, vigência + eval de retrieval.
-- [x] **Fase 4 — Core**: schemas, tools, system prompt (v3; v4 desde a Fase 5), loop, CLI e eval inicial de ação e citação, com código e testes usando cliente falso. **Pendente**: rodar `pytest -m live` e `evals.run_eval --split dev` com a chave da API (custo estimado < US$ 0,50) e registrar os números aqui e em `docs/decisions.md`.
+- [x] **Fase 4 — Core**: schemas, tools, system prompt (v3; v4 na Fase 5; v5 na Fase 6), loop, CLI e eval inicial de ação e citação, com código e testes usando cliente falso. **Pendente**: rodar `pytest -m live` e `evals.run_eval --split dev` com a chave da API (custo estimado < US$ 0,50) e registrar os números aqui e em `docs/decisions.md`.
 - [x] **Fase 5 — Guardrails**: input guard, reforço do operador, output guard (citações, números, promessas), cenário adversarial e testes de injeção, com cliente falso. **Pendente**: medir com a API junto com a Fase 4.
-- [ ] **Fase 6 — Robustez**: tratamento de erros, prompt caching verificado, cache de respostas, memória de sessão.
-- [ ] **Fase 7 — Tracing**: JSONL + endpoint de trace.
-- [ ] **Fase 8 — Evals completos**: judge calibrado, relatório por categoria, comparação de effort.
-- [ ] **Fase 9 — API**: FastAPI + SSE + testes de integração.
+- [x] **Fase 6 — Robustez**: classificação de erros do SDK + nova tentativa para erro no meio do stream, modo degradado, prefixo de cache verificado, cache de respostas e memória de sessão, com cliente falso. **Pendente**: medir com a API junto com as fases 4 e 5.
+- [x] **Fase 7 — Tracing**: JSONL diário por evento (com máscara de dados pessoais e retenção), `GET /api/traces/{trace_id}` + `/health` e visualizador no terminal, com cliente falso.
+- [x] **Fase 8 — Evals completos**: juiz com structured output, diagnóstico retrieval × geração, relatório JSON + Markdown por categoria, calibração com rótulos humanos (kappa) e comparação de effort, com clientes falsos. Juiz calibrado (10/12, kappa 0,676); eval dev com juiz: ação 82/92, juiz correta 67/92. Guard de saída ajustado (decisão 014): ação 90/92. Prompt v6 e nova tentativa para `excerpt` não literal (decisão 015). **Pendente**: eval dev com o v6 e comparação de effort.
+- [x] **Fase 9 — API**: FastAPI + SSE (`status`/`passages`/`delta`/`final`/`error`), documentos vigentes, tickets, traces, CORS local e rate limit por sessão, com 27 testes de integração usando cliente falso. **Pendente**: um teste manual de `/api/chat` com a chave da API.
 - [ ] **Fase 10 — Frontend**: chat React com citações e streaming.
 - [ ] **Fase 11 — Entrega**: avaliação final no holdout (uma vez), `docs/evaluation-report.md`, README de execução.
 
@@ -299,9 +326,16 @@ uv run python -m app.retrieval.search --item regulamento 5.2 --date 2026-09-15  
 uv run python -m app.retrieval.search --list --date 2027-01-15                   # documentos vigentes
 uv run --project backend python -m evals.dataset   # (na raiz) checar dataset e ver contagens
 uv run --project backend python -m evals.retrieval_eval --split dev [--mode hybrid|bm25|dense] [--k 5] [--no-save]   # (na raiz)
-uv run python -m app.cli "pergunta" --date 2026-10-28 [--scenario adversarial] [--json]   # requer ANTHROPIC_API_KEY em backend/.env
-uv run --project backend python -m evals.run_eval --split dev [--ids Q01,Q19] [--effort low] [--workers 4]   # (na raiz) chama a API
-uv run uvicorn app.api.main:app --reload      # API
+uv run python -m app.cli "pergunta" --date 2026-10-28 [--scenario adversarial] [--session demo] [--no-cache] [--json]   # requer ANTHROPIC_API_KEY em backend/.env
+uv run --project backend python -m evals.run_eval --split dev [--ids Q01,Q19] [--effort low,medium,high] [--no-judge] [--workers 4]   # (na raiz) chama a API
+uv run --project backend python -m evals.judge --report evals/reports/X.json   # (na raiz) só o juiz sobre um relatório
+uv run --project backend python -m evals.report evals/reports/X.json           # (na raiz) Markdown de um relatório
+uv run --project backend python -m evals.compare A.json B.json                 # (na raiz) comparação
+uv run --project backend python -m evals.calibration sample --report evals/reports/X.json   # ficha de rótulos (sem API)
+uv run --project backend python -m evals.calibration score                     # concordância juiz × humano (API)
+uv run python -m app.observability.tracing [--last 10] [<trace_id> --json]   # traces JSONL
+uv run uvicorn app.api.main:app --reload      # API em http://127.0.0.1:8000 (docs em /docs)
+curl -N -X POST localhost:8000/api/chat -H "Content-Type: application/json" -d '{"question":"Qual o prazo de resposta a reclamações?","reference_date":"2026-10-28","session_id":"demo"}'   # SSE (chama a API)
 cd frontend && npm install && npm run dev     # UI
 ```
 

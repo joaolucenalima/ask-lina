@@ -91,7 +91,7 @@ def test_numbers_supported_by_words_question_date_and_calculation() -> None:
 def test_unsupported_numbers_are_reported_once() -> None:
     problems = check_numbers("Custa R$ 25. Repito: R$ 25.", [FEE], "quanto custa?", TODAY, [])
 
-    assert problems == ["número '25' sem apoio nos trechos citados ou nos cálculos"]
+    assert problems == ["número '25' sem apoio nos trechos devolvidos ou nos cálculos"]
 
 
 # --- promises -------------------------------------------------------------------------------

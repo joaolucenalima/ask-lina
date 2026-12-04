@@ -1,10 +1,10 @@
 """Output guard: deterministic checks that decide whether an answer may reach the user.
 
 1. Citations: each one must point to a passage returned by a tool in this run, in force on the
-   reference date, with matching metadata and a literal (normalized) excerpt.
-2. Numbers: every number written with digits in the answer must come from the cited passages
-   (digits or number words), older/future versions retrieved with history in the same run, the
-   question, the reference date, the passage headers or a `calculate` result.
+   reference date, with a literal (normalized) excerpt; its metadata is taken from the passage.
+2. Numbers: every number written with digits in the answer must come from a passage returned
+   by a tool in this run (digits or number words, any version, header included), the question,
+   the reference date or a `calculate` result. Lines flagged as injection never count.
 3. Forbidden promises: guaranteed return, "no risk" and investment advice are never allowed;
    "immediate" and "free/exempt" claims need a cited passage that says the same.
 """
@@ -45,9 +45,14 @@ class CitationCheck:
     valid: list[Citation] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)  # removed, answer can still stand
     blocking: list[str] = field(default_factory=list)  # answer cannot stand
+    fixed: list[str] = field(default_factory=list)  # metadata rewritten from the chunk_id
 
 
 def check_citations(answer: ModelAnswer, retrieved: dict[str, RetrievedPassage]) -> CitationCheck:
+    """A citation of a passage nobody returned is fabricated: the answer cannot stand. A citation
+    of an older/future version retrieved with history is dropped (it never becomes a source),
+    and the answer stands only on the citations in force; with none left, it becomes an
+    abstention."""
     check = CitationCheck()
     for citation in answer.citations:
         passage = retrieved.get(citation.chunk_id)
@@ -56,19 +61,44 @@ def check_citations(answer: ModelAnswer, retrieved: dict[str, RetrievedPassage])
             check.blocking.append(f"{label}: trecho não devolvido pelas ferramentas nesta pergunta")
             continue
         if not passage.is_effective:
-            check.blocking.append(f"{label}: versão não vigente na data ({passage.status})")
+            check.dropped.append(f"{label}: versão não vigente na data ({passage.status})")
             continue
+        if not quotes_literally(citation, passage):
+            check.dropped.append(f"{label}: trecho citado não aparece literalmente no item")
+            continue
+        # The chunk_id and the literal excerpt identify the passage; the user sees the
+        # document, version and item of that passage, never the model's copy of them.
         if (citation.doc_id, citation.version, citation.item) != (
             passage.doc_id, passage.version, passage.item
         ):
-            check.dropped.append(f"{label}: documento/versão/item não conferem com o chunk_id")
-            continue
-        excerpt = normalize(citation.excerpt)
-        if len(excerpt) < MIN_EXCERPT_CHARS or excerpt not in normalize(passage.text):
-            check.dropped.append(f"{label}: trecho citado não aparece literalmente no item")
-            continue
+            check.fixed.append(f"{label}: documento/versão/item corrigidos a partir do chunk_id")
+            citation = citation.model_copy(update={
+                "doc_id": passage.doc_id, "version": passage.version, "item": passage.item,
+            })
         check.valid.append(citation)
     return check
+
+
+def quotes_literally(citation: Citation, passage: RetrievedPassage) -> bool:
+    excerpt = normalize(citation.excerpt)
+    return len(excerpt) >= MIN_EXCERPT_CHARS and excerpt in normalize(passage.text)
+
+
+def misquoted_only(answer: ModelAnswer, retrieved: dict[str, RetrievedPassage]) -> list[str]:
+    """chunk_ids worth one more attempt: the answer would become an abstention only because
+    its excerpts are not literal (every citation points to a returned passage in force, none
+    quotes it). An invented or out-of-date citation is never retried."""
+    if answer.action == "abstain_and_escalate" or not answer.citations:
+        return []
+    check = check_citations(answer, retrieved)
+    if check.valid or check.blocking:
+        return []
+    misquoted = [
+        citation.chunk_id for citation in answer.citations
+        if (passage := retrieved.get(citation.chunk_id)) is not None
+        and passage.is_effective and not quotes_literally(citation, passage)
+    ]
+    return list(dict.fromkeys(misquoted))
 
 
 # --- numbers --------------------------------------------------------------------------------
@@ -127,7 +157,7 @@ def check_numbers(
     for token in dict.fromkeys(NUMBER_TOKEN.findall(answer_text)):
         values = number_values(token)
         if values and not values & allowed:
-            problems.append(f"número '{token}' sem apoio nos trechos citados ou nos cálculos")
+            problems.append(f"número '{token}' sem apoio nos trechos devolvidos ou nos cálculos")
     return problems
 
 
