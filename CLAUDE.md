@@ -49,9 +49,9 @@ backend/
       tools.py              # implementação + definições JSON Schema (strict)
       loop.py               # loop manual da Messages API
       guards/input_guard.py, output_guard.py
-      cache.py, memory.py, escalation.py, errors.py
+      cache.py, memory.py, escalation.py, errors.py, progress.py
     observability/tracing.py
-    api/main.py, routes.py, sse.py
+    api/main.py, routes.py, sse.py, schemas.py, rate_limit.py
     cli.py
   tests/                    # unit/, integration/ (cliente mockado), live/ (marcados @live)
 evals/
@@ -237,7 +237,7 @@ Defesa em camadas (referências OWASP LLM01 e o cheat sheet), **sem prometer imu
 **Estado: concluída e testada com cliente falso (`tests/test_tracing.py`).** Arquivos: `app/observability/tracing.py` (o antigo `app/observability.py` virou o pacote `app/observability/`, com o Logfire no `__init__`), eventos emitidos em `app/agent/loop.py`, `app/api/main.py` e `routes.py` (esqueleto da Fase 9). A aba "Debug" do frontend fica para a Fase 10.
 
 - **Arquivos**: `TraceStore` grava JSONL diário e append-only em `<data_dir>/traces/traces-AAAA-MM-DD.jsonl` (`LINA_TRACE_DIR` muda a pasta), com lock para as threads do eval. Cada linha: `trace_id`, `seq`, `ts` (UTC), `elapsed_ms` desde o início do trace, `event`, `data`. Retenção de 30 dias (`LINA_TRACE_RETENTION_DAYS`; 0 guarda tudo), aplicada ao abrir o store. `LINA_TRACE_ENABLED=false` desliga.
-- **Eventos, em ordem**: `trace.start` (metadados fixos: `origin` (`app`/`cli`/`eval`), pergunta mascarada, `reference_date`, `session_id`, modelo, effort, `PROMPT_VERSION`, `CORPUS_VERSION`, `git_commit` e `git_dirty`; `LINA_GIT_COMMIT` substitui o git) → `input.guard` (flags, rejeição) → `index.unavailable` (modo degradado) → `memory.history` (turnos enviados) → `cache.lookup` (`hit`/`miss`/`skipped` + motivo) → por iteração `model.call` (modelo, effort, `stop_reason`, latência, `request_id`, `usage` com cache read/write) ou `model.error` (tipo, status, `error.type`, `request_id`, se terá nova tentativa; nunca a mensagem do erro) → `guard.reinforcement` → `tool.call` (tool, entrada mascarada, erro, latência, trechos com `rank`, `chunk_id`, `status` e `score`, sinais de injeção novos, resultado de `calculate`) / `tool.failure` → `loop.retry` (formato ou `max_tokens`) → `output.guard` (veredito `approved`/`converted`/`model_abstained`/`no_model_answer`, ação e citações do modelo, problemas) → `cache.store` → `answer.final` (ação, resposta mascarada, citações, ticket, categoria, `cache_hit`, iterações, latência, tokens, erros).
+- **Eventos, em ordem**: `trace.start` (metadados fixos: `origin` (`app`/`api`/`cli`/`eval`), pergunta mascarada, `reference_date`, `session_id`, modelo, effort, `PROMPT_VERSION`, `CORPUS_VERSION`, `git_commit` e `git_dirty`; `LINA_GIT_COMMIT` substitui o git) → `input.guard` (flags, rejeição) → `index.unavailable` (modo degradado) → `memory.history` (turnos enviados) → `cache.lookup` (`hit`/`miss`/`skipped` + motivo) → por iteração `model.call` (modelo, effort, `stop_reason`, latência, `request_id`, `usage` com cache read/write) ou `model.error` (tipo, status, `error.type`, `request_id`, se terá nova tentativa; nunca a mensagem do erro) → `guard.reinforcement` → `tool.call` (tool, entrada mascarada, erro, latência, trechos com `rank`, `chunk_id`, `status` e `score`, sinais de injeção novos, resultado de `calculate`) / `tool.failure` → `loop.retry` (formato ou `max_tokens`) → `output.guard` (veredito `approved`/`converted`/`model_abstained`/`no_model_answer`, ação e citações do modelo, problemas) → `cache.store` → `answer.final` (ação, resposta mascarada, citações, ticket, categoria, `cache_hit`, iterações, latência, tokens, erros).
 - **Privacidade**: nenhum segredo entra no trace (teste confere a chave). Texto livre (pergunta, entradas das tools, respostas, motivo do encaminhamento) passa por `redact`, que mascara e-mail, CNPJ, CPF e telefone e corta acima de 4.000 caracteres; trechos recuperados entram só por `chunk_id`, status e score. A máscara é heurística (melhor esforço). O Logfire continua exportando só metadados.
 - **Consulta**: `GET /api/traces/{trace_id}` (404 se não existir, 422 se o id não tiver 12 hex) e `GET /health`, em `uv run uvicorn app.api.main:app --reload`. No terminal: `uv run python -m app.observability.tracing --last 10` lista e `... tracing <trace_id> [--json]` mostra os eventos. A CLI da Lina imprime esse comando ao final; o relatório do eval grava `trace_dir`, e cada caso tem o seu `trace_id`.
 - O `AgentTrace` (resumo em memória, `--json` da CLI e relatório do eval) continua existindo; o JSONL guarda a sequência de eventos.
@@ -275,11 +275,20 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 
 ## 12. API FastAPI + streaming (Fase 9)
 
-- `POST /api/chat` (SSE) `{session_id, question, reference_date}` → eventos:
-  `status` (ex.: "buscando no regulamento…"), `passages` (fontes encontradas), `delta` (texto parcial de `answer`, extraído do JSON em streaming), `final` (`LinaAnswer` **já validada pelo output guard**), `error`.
-- O texto em `delta` aparece como **rascunho** até chegar o `final`. Se o output guard reprovar, o `final` substitui o rascunho pela abstenção. Esse trade-off fica documentado em `docs/decisions.md`.
-- `GET /api/documents?reference_date=`, `GET /api/escalations`, `GET /api/traces/{trace_id}`, `GET /health`.
-- CORS restrito ao frontend local; rate limit simples por sessão.
+**Estado: concluída e testada com cliente falso (`tests/test_api.py`, 27 testes). Também foi verificada com o servidor real: inicialização com o índice, `/health`, `/api/documents` e um stream sem chamada ao modelo.** Arquivos: `app/api/main.py` (`create_app`, `build_agent`, lifespan, CORS), `routes.py`, `sse.py` (ponte thread → SSE), `schemas.py`, `rate_limit.py`, `app/agent/progress.py` (eventos ao vivo do agente). O SSE usa o `EventSourceResponse` nativo do FastAPI (≥ 0.165), que manda `: ping` a cada 15 s quando o stream fica parado.
+
+- **Inicialização**: o lifespan monta o índice (embeddings locais) e o `LinaAgent` (`origin="api"`) numa thread. Sem `ANTHROPIC_API_KEY`, a API sobe mesmo assim (health, traces e tickets), e `/api/chat` responde 503. Se o índice falhar, o agente entra em modo degradado: toda pergunta vira abstenção `technical_error` com ticket, e `/api/documents` responde 503. `/health` informa `agent` (`ready`/`degraded`/`no_api_key`/`not_loaded`) e `corpus_version`.
+- **`POST /api/chat`** (SSE). Entrada `{session_id?, question, reference_date}`, com `extra="forbid"` e `session_id` no formato `[A-Za-z0-9_-]{1,64}`. Antes de o stream começar, a requisição pode ser recusada com 422 (formato), 413 (pergunta acima de `LINA_API_MAX_QUESTION_CHARS` = 8.000, só limite de transporte; acima de 2.000 caracteres, o input guard continua abstendo com ticket), 503 (sem agente) ou 429 (rate limit, com `Retry-After`). Eventos:
+  - `status` `{stage, message, trace_id?, tool?}`: o primeiro, `started`, traz o `trace_id`. Depois vêm `searching`/`reading`/`listing`/`calculating` antes de cada tool (ex.: "Buscando no regulamento…"), `cache`, `retrying` e `checking` (antes do output guard);
+  - `passages` `{passages: [...]}`: as fontes novas de cada tool, só com metadados (sem texto);
+  - `delta` `{text, attempt}`: trecho novo do campo `answer`, lido do JSON parcial (`jiter`, modo `trailing-strings`). Um `attempt` novo substitui o rascunho;
+  - `final` `{trace_id, answer: LinaAnswer, cache_hit, latency_ms}`: a resposta **já validada pelo output guard**;
+  - `error` `{message}`: falha inesperada do servidor; nenhum `final` vem depois.
+- **Rascunho × resposta final**: o `delta` é rascunho. Se o guard reprovar a resposta, o `final` substitui o rascunho pela abstenção com ticket. **Não há `delta`** quando a pergunta ou um trecho tem sinal de injeção: o rascunho de uma resposta que obedeceu à instrução nunca chega a aparecer. Decisão 016.
+- **Execução**: o agente roda numa thread do executor, e o listener passa os eventos ao event loop por uma `asyncio.Queue`. Se o cliente desconecta, a pergunta termina na thread, e o trace e o ticket são gravados. Um erro dentro do listener é registrado no log e não muda a resposta.
+- **Outros endpoints**: `GET /api/documents?reference_date=` (obrigatório; documentos, versões e itens vigentes), `GET /api/escalations?limit=50` (1–500; tickets do mais novo ao mais antigo, com a pergunta como foi escrita para o atendimento humano), `GET /api/traces/{trace_id}`, `GET /health`.
+- **CORS**: só `LINA_API_CORS_ORIGINS` (padrão `http://localhost:5173` e `http://127.0.0.1:5173`), métodos GET/POST e cabeçalho `Content-Type`.
+- **Rate limit**: janela deslizante em memória por `session_id` (ou por endereço do cliente, sem sessão). O padrão é 10 perguntas a cada 60 s (`LINA_API_RATE_LIMIT_REQUESTS`, `LINA_API_RATE_LIMIT_WINDOW_SECONDS`). Vale para um processo só: com vários workers, precisaria de um armazenamento compartilhado.
 
 ## 13. Frontend React (Fase 10)
 
@@ -299,7 +308,7 @@ Métricas **separadas**, sempre como **numerador/denominador**, por categoria:
 - [x] **Fase 6 — Robustez**: classificação de erros do SDK + nova tentativa para erro no meio do stream, modo degradado, prefixo de cache verificado, cache de respostas e memória de sessão, com cliente falso. **Pendente**: medir com a API junto com as fases 4 e 5.
 - [x] **Fase 7 — Tracing**: JSONL diário por evento (com máscara de dados pessoais e retenção), `GET /api/traces/{trace_id}` + `/health` e visualizador no terminal, com cliente falso.
 - [x] **Fase 8 — Evals completos**: juiz com structured output, diagnóstico retrieval × geração, relatório JSON + Markdown por categoria, calibração com rótulos humanos (kappa) e comparação de effort, com clientes falsos. Juiz calibrado (10/12, kappa 0,676); eval dev com juiz: ação 82/92, juiz correta 67/92. Guard de saída ajustado (decisão 014): ação 90/92. Prompt v6 e nova tentativa para `excerpt` não literal (decisão 015). **Pendente**: eval dev com o v6 e comparação de effort.
-- [ ] **Fase 9 — API**: FastAPI + SSE + testes de integração.
+- [x] **Fase 9 — API**: FastAPI + SSE (`status`/`passages`/`delta`/`final`/`error`), documentos vigentes, tickets, traces, CORS local e rate limit por sessão, com 27 testes de integração usando cliente falso. **Pendente**: um teste manual de `/api/chat` com a chave da API.
 - [ ] **Fase 10 — Frontend**: chat React com citações e streaming.
 - [ ] **Fase 11 — Entrega**: avaliação final no holdout (uma vez), `docs/evaluation-report.md`, README de execução.
 
@@ -325,7 +334,8 @@ uv run --project backend python -m evals.compare A.json B.json                 #
 uv run --project backend python -m evals.calibration sample --report evals/reports/X.json   # ficha de rótulos (sem API)
 uv run --project backend python -m evals.calibration score                     # concordância juiz × humano (API)
 uv run python -m app.observability.tracing [--last 10] [<trace_id> --json]   # traces JSONL
-uv run uvicorn app.api.main:app --reload      # API (fase 7: /health e /api/traces/{trace_id})
+uv run uvicorn app.api.main:app --reload      # API em http://127.0.0.1:8000 (docs em /docs)
+curl -N -X POST localhost:8000/api/chat -H "Content-Type: application/json" -d '{"question":"Qual o prazo de resposta a reclamações?","reference_date":"2026-10-28","session_id":"demo"}'   # SSE (chama a API)
 cd frontend && npm install && npm run dev     # UI
 ```
 

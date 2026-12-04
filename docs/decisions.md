@@ -183,3 +183,26 @@ As duas falhas restantes da decisão 014 têm a mesma causa: a resposta estava c
    O custo é uma chamada a mais, só nesses casos. A segunda falha vira abstenção, como antes.
 
 `PROMPT_VERSION` = `v6`, o que muda a chave do cache de respostas. Há 4 testes novos (298 passam). O efeito precisa ser medido num novo eval dev.
+
+## 016 — API HTTP com SSE (fase 9)
+
+**SSE nativo do FastAPI.** O FastAPI 0.165 traz `EventSourceResponse` e `ServerSentEvent`, que funcionam com POST e mandam um ping de keep-alive a cada 15 s. Usar isso evitou depender de `sse-starlette` e escrever o formato SSE à mão. Os erros que precisam de status HTTP (422, 413, 503 e 429) são tratados numa dependência (`chat_request`), que roda antes de o stream abrir. Depois do primeiro byte, só dá para avisar com um evento.
+
+**Agente síncrono numa thread.** O loop, o SDK em streaming e o SQLite são síncronos. Reescrever tudo como `async` só para a API duplicaria o caminho que os evals já mediram. A rota roda `LinaAgent.answer` no executor e recebe o progresso por um `listener`, que passa os eventos ao event loop com `call_soon_threadsafe`. O `listener` é opcional: a CLI, os evals e os testes antigos não mudaram, e o `FakeStream` só passa a ser iterado quando há `listener`.
+
+**De onde vem o `delta`.** A resposta final é um JSON estruturado, e o texto para o cliente fica no campo `answer`. Os eventos `text` do SDK trazem o JSON acumulado. O `jiter` (já usado pelo SDK) lê esse JSON parcial em modo `trailing-strings`, e o `delta` leva só o pedaço novo de `answer`. Escapes incompletos (`\u00`) ficam para o evento seguinte. Cada chamada ao modelo é um `attempt`. Quando o loop tenta de novo (formato, `excerpt` ou erro no meio do stream), o cliente troca o rascunho.
+
+**Trade-off do rascunho.** O cliente vê o texto enquanto o modelo escreve, mas só o `final` vale: se o output guard reprovar, a abstenção com ticket substitui o rascunho. O risco é mostrar por alguns segundos uma afirmação que depois é retirada. Para reduzir esse risco, **não há rascunho** quando a pergunta ou algum trecho recuperado tem sinal de injeção: é exatamente o caso em que a resposta pode ter obedecido à instrução. O frontend (fase 10) deve mostrar o `delta` com aparência de rascunho e só exibir as citações e o selo de ação no `final`.
+
+**Metadados, não texto, no `passages`.** O evento lista documento, versão, item, título e vigência das fontes encontradas, sem o texto. O trecho literal que sustenta a resposta chega no `final`, já verificado. Mandar o texto bruto exporia também as linhas de injeção do cenário adversarial.
+
+**Falhas.**
+- Sem chave da API, o servidor sobe e o chat responde 503 com a explicação.
+- Com o índice quebrado, o agente responde em modo degradado, abstendo com ticket.
+- Uma exceção inesperada vira o evento `error`, com uma mensagem genérica em PT-BR, sem detalhes internos; a exceção completa vai para o log.
+- Se o cliente desconecta, a pergunta termina na thread, e o trace e o ticket ficam gravados.
+
+**Limites conhecidos.**
+- O rate limit fica em memória e vale para um processo só.
+- O limite por sessão pode ser contornado trocando de `session_id`. Para um ambiente local e fictício, isso basta.
+- `/api/escalations` devolve a pergunta como foi escrita, sem máscara, porque o atendimento humano precisa dela; o trace continua mascarado. Com CORS restrito ao frontend local, só o operador local acessa.
