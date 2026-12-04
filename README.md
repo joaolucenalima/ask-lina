@@ -1,4 +1,4 @@
-# AskLina — compliance assistant
+**Ask Lina — Intelligent Compliance Assistant**
 
 This project is part of [Hacklab Glina](https://www.hacklabglina.com/#inicio). Its selected challenge is **“Compliance que fala português”** (“Compliance that speaks Portuguese”).
 
