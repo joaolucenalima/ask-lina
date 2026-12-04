@@ -36,30 +36,33 @@ function useConversation(
 
   React.useEffect(() => () => controller.current?.abort(), []);
 
-  const run = React.useCallback(async (id: string, question: string, referenceDate: string) => {
-    controller.current?.abort();
-    const current = new AbortController();
-    controller.current = current;
-    const emit = (event: ChatEvent) => {
-      if (!current.signal.aborted) dispatch({ type: "chat-event", id, event });
-    };
-    const session = sessionId.current;
-    let ended = false;
-    try {
-      for await (const event of streamChat(
-        { sessionId: session, question, referenceDate },
-        current.signal,
-      )) {
-        ended ||= event.type === "final" || event.type === "failed";
-        emit(event);
-        if (event.type === "final" && !current.signal.aborted) onFinal?.(session);
-        if (ended) break;
+  const run = React.useCallback(
+    async (id: string, question: string, referenceDate: string) => {
+      controller.current?.abort();
+      const current = new AbortController();
+      controller.current = current;
+      const emit = (event: ChatEvent) => {
+        if (!current.signal.aborted) dispatch({ type: "chat-event", id, event });
+      };
+      const session = sessionId.current;
+      let ended = false;
+      try {
+        for await (const event of streamChat(
+          { sessionId: session, question, referenceDate },
+          current.signal,
+        )) {
+          ended ||= event.type === "final" || event.type === "failed";
+          emit(event);
+          if (event.type === "final" && !current.signal.aborted) onFinal?.(session);
+          if (ended) break;
+        }
+        if (!ended) emit({ type: "failed", reason: "interrupted" });
+      } catch (error) {
+        emit({ type: "failed", reason: "network", message: describeChatError(error) });
       }
-      if (!ended) emit({ type: "failed", reason: "interrupted" });
-    } catch (error) {
-      emit({ type: "failed", reason: "network", message: describeChatError(error) });
-    }
-  }, [onFinal]);
+    },
+    [onFinal],
+  );
 
   const send = React.useCallback(
     (text: string, referenceDate: string) => {

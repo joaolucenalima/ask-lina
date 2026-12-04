@@ -88,7 +88,10 @@ function Calendar({
           "relative rounded-full transition-colors duration-(--duration-quick) ease-standard hover:bg-tint-hover has-[select:focus-visible]:outline-2 has-[select:focus-visible]:outline-offset-2 has-[select:focus-visible]:outline-focus",
           defaults.dropdown_root,
         ),
-        dropdown: cn("absolute inset-0 cursor-pointer appearance-none opacity-0", defaults.dropdown),
+        dropdown: cn(
+          "absolute inset-0 cursor-pointer appearance-none opacity-0",
+          defaults.dropdown,
+        ),
         caption_label: cn(
           "flex h-control-s items-center gap-1 rounded-full text-small font-bold select-none",
           captionLayout !== "label" && "pr-2 pl-3",
@@ -108,7 +111,9 @@ function Calendar({
       components={{
         Chevron: ({ orientation, className: chevronClass }) => (
           <Icon
-            icon={orientation === "left" ? CaretLeft : orientation === "right" ? CaretRight : CaretDown}
+            icon={
+              orientation === "left" ? CaretLeft : orientation === "right" ? CaretRight : CaretDown
+            }
             size="s"
             className={cn(orientation === "down" && "text-muted-foreground", chevronClass)}
           />
