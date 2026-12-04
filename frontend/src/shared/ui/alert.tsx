@@ -19,7 +19,7 @@ const toneConfig: Record<AlertTone, { icon: PhosphorIcon; chip: string }> = {
 };
 
 const alertClasses =
-  "flex w-full max-w-(--bubble-max-width) items-center gap-3 rounded-medium border border-glass-stroke bg-surface p-4 shadow-bubble";
+  "flex w-full max-w-(--bubble-max-width) items-center gap-3 rounded-medium border border-glass-stroke bg-surface p-4";
 
 type AlertProps = Omit<React.ComponentProps<"div">, "title"> & {
   tone?: AlertTone;
@@ -28,7 +28,7 @@ type AlertProps = Omit<React.ComponentProps<"div">, "title"> & {
   title: React.ReactNode;
   /** Optional body text under the title. */
   description?: React.ReactNode;
-  /** Optional trailing action, usually `<Button variant="secondary" size="s">Tentar de novo</Button>`. */
+  /** Optional trailing action, such as a retry button. */
   action?: React.ReactNode;
 };
 

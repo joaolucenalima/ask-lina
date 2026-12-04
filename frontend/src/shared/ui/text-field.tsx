@@ -137,11 +137,11 @@ function TextField({
         className={cn(
           "flex gap-3 border border-border bg-surface p-1.75 pl-5.75 transition-[border-color,box-shadow] duration-(--duration-quick) ease-standard",
           large ? "items-end rounded-large" : "items-end rounded-full",
-          "hover:shadow-float focus-within:border-focus focus-within:inset-ring-1 focus-within:inset-ring-focus",
+          "hover:border-border-hover focus-within:border-focus focus-within:inset-ring-1 focus-within:inset-ring-focus",
           disabled &&
-            "border-divider bg-fill-1 hover:shadow-none focus-within:border-divider focus-within:inset-ring-0",
+            "border-divider bg-fill-1 hover:border-divider focus-within:border-divider focus-within:inset-ring-0",
           error &&
-            "border-error-border inset-ring-1 inset-ring-error-border focus-within:border-error-border focus-within:inset-ring-error-border",
+            "border-error-border inset-ring-1 inset-ring-error-border hover:border-error-border focus-within:border-error-border focus-within:inset-ring-error-border",
         )}
       >
         <textarea

@@ -54,10 +54,7 @@ NOT_FOUND = "Conversa não encontrada."
 TRACE_SCAN_LIMIT = 2000  # newest traces read from the JSONL files when local traces are on
 SESSIONS_SCANNED = 200  # conversations read per listing (the sidebar caps at 200 too)
 
-UNAVAILABLE = {
-    "no_api_key": "A Lina não está disponível: configure ANTHROPIC_API_KEY em backend/.env.",
-    "not_loaded": "A Lina ainda não foi carregada neste servidor.",
-}
+AGENT_UNAVAILABLE = "A Lina está indisponível no momento. Tente novamente mais tarde."
 
 
 class TraceResponse(BaseModel):
@@ -117,8 +114,7 @@ def ready_agent(request: Request) -> LinaAgent:
     it abstains with a ticket, as the fail-closed design asks."""
     agent = _agent(request)
     if agent is None:
-        status = _agent_status(request)
-        raise HTTPException(status_code=503, detail=UNAVAILABLE.get(status, UNAVAILABLE["not_loaded"]))
+        raise HTTPException(status_code=503, detail=AGENT_UNAVAILABLE)
     return agent
 
 

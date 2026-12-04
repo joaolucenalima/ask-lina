@@ -15,6 +15,7 @@ import { cn } from "@/shared/lib/utils";
 import * as React from "react";
 import { Avatar } from "@/shared/ui/avatar";
 import { Button } from "@/shared/ui/button";
+import { RetryButton } from "@/shared/ui/retry-button";
 import { Icon } from "@/shared/ui/icon";
 import {
   Sheet,
@@ -79,8 +80,9 @@ function SidebarItem({
         onClick?.(event);
       },
       className: cn(
-        "focus-ring flex shrink-0 cursor-pointer items-center rounded-full text-small font-normal text-foreground transition-colors duration-(--duration-quick) ease-standard select-none hover:bg-tint-hover aria-[current=page]:bg-nav-selected-bg aria-[current=page]:hover:bg-nav-selected-bg data-disabled:pointer-events-none data-disabled:text-disabled [&_svg]:shrink-0",
-        collapsed ? "size-control-m justify-center" : "h-control-m w-full gap-3 p-3 text-left",
+        "focus-ring relative flex shrink-0 cursor-pointer items-center rounded-medium text-small font-normal text-foreground transition-colors duration-(--duration-quick) ease-standard select-none hover:bg-tint-hover data-disabled:pointer-events-none data-disabled:text-disabled [&_svg]:shrink-0",
+        selected && "bg-nav-selected-bg hover:bg-nav-selected-bg",
+        collapsed ? "size-control-m justify-center" : "h-control-m w-full gap-3 px-4 text-left",
         className,
       ),
       children: (
@@ -164,13 +166,11 @@ function RecentsSection({
       ) : recentsState === "empty" ? (
         <p className="px-3 text-small text-muted-foreground">Suas conversas vão aparecer aqui.</p>
       ) : recentsState === "error" ? (
-        <div className="flex flex-col items-start gap-1 px-3">
-          <p role="alert" className="text-small text-error">
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-3 text-center">
+          <p role="alert" className="text-small font-semibold text-error">
             Não foi possível carregar suas conversas.
           </p>
-          <Button variant="text" size="s" onClick={onRetryRecents} className="-ml-3">
-            Tentar de novo
-          </Button>
+          <RetryButton onClick={onRetryRecents} />
         </div>
       ) : (
         <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto">
@@ -212,7 +212,9 @@ function SidebarBody({
         className={cn("flex items-center gap-3", collapsed && "flex-col")}
       >
         <Avatar size="m" />
-        {collapsed ? null : <span className="flex-1 text-body leading-6 font-semibold">Lina</span>}
+        {collapsed ? null : (
+          <span className="flex-1 text-body leading-6 font-semibold">Ask Lina</span>
+        )}
         {variant === "drawer" ? (
           <SheetClose
             render={
@@ -341,7 +343,8 @@ function Sidebar({
       className={cn(
         sheetSurfaceClasses,
         "h-full shrink-0 rounded-large p-[15px] transition-[width] duration-(--duration-open) ease-standard",
-        shouldAnimate && "motion-safe:animate-[sidebar-enter_var(--duration-open)_ease-out]",
+        shouldAnimate &&
+          "motion-safe:animate-[sidebar-enter_var(--duration-open)_var(--ease-standard)]",
         collapsed ? "w-(--sidebar-width-collapsed)" : "w-(--sidebar-width)",
         className,
       )}

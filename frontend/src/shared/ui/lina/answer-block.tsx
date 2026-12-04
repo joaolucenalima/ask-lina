@@ -1,5 +1,5 @@
 import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
+import { RetryButton } from "@/shared/ui/retry-button";
 import { SourceList } from "./source-list";
 import { formatIsoDate, type Source } from "./source-types";
 import { TypingIndicator } from "@/shared/ui/typing-indicator";
@@ -105,11 +105,9 @@ function AnswerBlock({
           <p className="text-body whitespace-pre-wrap wrap-anywhere">{text}</p>
         ) : null}
         {status === "incomplete" ? (
-          <p className="flex flex-wrap items-center gap-1 text-small text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-3 text-small text-muted-foreground">
             {incompleteMessage ?? "A resposta foi interrompida."}
-            <Button variant="text" size="s" onClick={onRetry}>
-              Tentar de novo
-            </Button>
+            <RetryButton onClick={onRetry} />
           </p>
         ) : null}
         <SourceList

@@ -1,7 +1,9 @@
 import { MagnifyingGlass } from "@phosphor-icons/react";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
+import { RetryButton } from "@/shared/ui/retry-button";
 import { Icon } from "@/shared/ui/icon";
+import { PageError } from "@/shared/ui/page-error";
 import { Skeleton } from "@/shared/ui/skeleton";
 
 const TITLE = "Traces";
@@ -22,18 +24,25 @@ function TracesSkeleton() {
       <header className="mb-6">
         <h1 className="text-heading font-semibold text-foreground">{TITLE}</h1>
         <span className="sr-only">Carregando traces</span>
-        <Skeleton className="mt-1 h-5.5 w-80 max-w-full" />
+        <Skeleton className="mt-1 h-5.5 w-80 max-w-full bg-divider" />
       </header>
       <div className="mb-5 flex flex-wrap gap-2">
-        <Skeleton className="h-control-m w-full rounded-full md:w-80" />
-        <Skeleton className="h-control-m w-36 rounded-full" />
-        <Skeleton className="h-control-m w-36 rounded-full" />
-        <Skeleton className="h-control-m w-36 rounded-full" />
+        <Skeleton className="h-control-m w-full rounded-full bg-divider md:w-80" />
+        <Skeleton className="h-control-m w-36 rounded-full bg-divider" />
+        <Skeleton className="h-control-m w-36 rounded-full bg-divider" />
+        <Skeleton className="h-control-m w-36 rounded-full bg-divider" />
       </div>
-      <div className="flex flex-col gap-4 rounded-large border border-glass-stroke bg-surface p-5 shadow-bubble">
+      <div className="flex flex-col gap-4 rounded-medium border border-glass-stroke bg-surface p-4">
         {Array.from({ length: 6 }, (_, index) => (
           <Skeleton key={index} className="h-5 w-full" />
         ))}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <Skeleton className="h-5 w-44 max-w-full" />
+        <div className="flex gap-2">
+          <Skeleton className="h-control-s w-20 rounded-full" />
+          <Skeleton className="h-control-s w-20 rounded-full" />
+        </div>
       </div>
     </div>
   );
@@ -43,16 +52,10 @@ function TracesError({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="w-full">
       <TracesHeader />
-      <Alert
-        tone="error"
+      <PageError
         title="Não foi possível carregar os traces."
         description="Confira a conexão e tente de novo."
-        className="max-w-none flex-wrap"
-        action={
-          <Button variant="secondary" size="s" onClick={onRetry}>
-            Tentar de novo
-          </Button>
-        }
+        onRetry={onRetry}
       />
     </div>
   );
@@ -114,11 +117,7 @@ function TraceDetailError({ onRetry }: { onRetry: () => void }) {
       tone="error"
       title="Não foi possível abrir o trace."
       className="max-w-none flex-wrap"
-      action={
-        <Button variant="secondary" size="s" onClick={onRetry}>
-          Tentar de novo
-        </Button>
-      }
+      action={<RetryButton onClick={onRetry} />}
     />
   );
 }

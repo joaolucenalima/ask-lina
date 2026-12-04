@@ -1,9 +1,11 @@
 import { motion } from "motion/react";
 import { X } from "@phosphor-icons/react";
 import * as React from "react";
+import { riseWhen, useMotionAllowed } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
+import { RetryButton } from "@/shared/ui/retry-button";
 import { Sheet, SheetContent, SheetTitle, sheetSurfaceClasses } from "@/shared/ui/sheet";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { formatIsoDate, type SourcePanelItem } from "./source-types";
@@ -191,9 +193,7 @@ function PanelBody({
           <p className="text-small text-muted-foreground">
             Confira a conexão e tente de novo. Sua conversa continua aqui.
           </p>
-          <Button variant="secondary" size="m" onClick={onRetry}>
-            Tentar de novo
-          </Button>
+          <RetryButton onClick={onRetry} />
         </div>
       ) : (
         <ul className="m-0 flex min-h-0 list-none flex-col gap-2 overflow-y-auto p-0">
@@ -253,6 +253,7 @@ function SourcePanel({
   className,
 }: SourcePanelProps) {
   const isDesktop = useIsDesktop();
+  const motionAllowed = useMotionAllowed();
   const mode = variant === "auto" ? (isDesktop ? "docked" : "sheet") : variant;
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   const hasMultipleVersions = new Set((items ?? []).map((item) => item.version)).size > 1;
@@ -310,7 +311,7 @@ function SourcePanel({
           data-slot="source-panel"
           initialFocus={headingRef}
           className={cn(
-            "h-155 sm:max-w-160 data-starting-style:[transform:none] motion-safe:animate-[source-panel-enter-up_var(--duration-open)_ease-out]",
+            "h-155 sm:max-w-160 data-starting-style:[transform:none] motion-safe:animate-[source-panel-enter-up_var(--duration-open)_var(--ease-standard)]",
             className,
           )}
         >
@@ -328,8 +329,7 @@ function SourcePanel({
   if (!open) return null;
   return (
     <motion.aside
-      initial={{ opacity: 0, x: 24 }}
-      animate={{ opacity: 1, x: 0 }}
+      {...riseWhen(motionAllowed)}
       id={id}
       data-slot="source-panel"
       aria-label={`Fonte: ${fileName}`}

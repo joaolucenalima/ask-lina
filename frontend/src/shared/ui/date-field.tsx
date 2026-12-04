@@ -110,12 +110,12 @@ function DateField({
       <div
         data-slot="date-field-control"
         className={cn(
-          "flex h-control-m items-center gap-3 rounded-full border border-border bg-surface px-[23px] transition-[border-color,box-shadow] duration-(--duration-quick) ease-standard",
-          "hover:shadow-float focus-within:border-focus focus-within:inset-ring-1 focus-within:inset-ring-focus",
+          "flex h-control-m items-center gap-3 rounded-medium border border-border bg-surface px-4 transition-[border-color,box-shadow] duration-(--duration-quick) ease-standard",
+          "hover:border-border-hover focus-within:border-focus focus-within:inset-ring-1 focus-within:inset-ring-focus",
           disabled &&
-            "border-divider bg-fill-1 hover:shadow-none focus-within:border-divider focus-within:inset-ring-0",
+            "border-divider bg-fill-1 hover:border-divider focus-within:border-divider focus-within:inset-ring-0",
           error &&
-            "border-error-border inset-ring-1 inset-ring-error-border focus-within:border-error-border focus-within:inset-ring-error-border",
+            "border-error-border inset-ring-1 inset-ring-error-border hover:border-error-border focus-within:border-error-border focus-within:inset-ring-error-border",
         )}
       >
         <input

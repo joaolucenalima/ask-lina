@@ -44,13 +44,13 @@ function DialogContent({ className, children, ...props }: DialogPrimitive.Popup.
     <DialogPrimitive.Portal>
       <DialogPrimitive.Backdrop
         data-slot="dialog-overlay"
-        className="fixed inset-0 z-40 min-h-dvh bg-overlay transition-opacity duration-(--duration-open) ease-standard data-starting-style:opacity-0 data-ending-style:opacity-0"
+        className="fixed inset-0 z-40 min-h-dvh bg-overlay transition-opacity duration-(--duration-open) ease-standard data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--duration-quick)"
       />
       <DialogPrimitive.Viewport className="fixed inset-0 z-40 flex items-stretch justify-center md:items-center md:p-6">
         <DialogPrimitive.Popup
           data-slot="dialog-content"
           className={cn(
-            "flex max-h-dvh min-h-0 w-full flex-col overflow-y-auto overscroll-contain bg-surface p-5 text-foreground outline-none transition-opacity duration-(--duration-open) ease-standard data-starting-style:opacity-0 data-ending-style:opacity-0 md:max-h-[calc(100dvh-3rem)] md:max-w-[47.5rem] md:rounded-large md:border md:border-glass-stroke md:p-6 md:shadow-dialog",
+            "flex max-h-dvh min-h-0 w-full flex-col overflow-y-auto overscroll-contain bg-surface p-5 text-foreground outline-none transition-opacity duration-(--duration-open) ease-standard data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--duration-quick) md:max-h-[calc(100dvh-3rem)] md:max-w-[47.5rem] md:rounded-large md:border md:border-glass-stroke md:p-6 md:shadow-dialog",
             className,
           )}
           {...props}

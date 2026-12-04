@@ -1,5 +1,5 @@
 import { RouterProvider, createMemoryHistory, createRouter } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearTraceCache } from "@/modules/traces/model/trace-detail";
@@ -241,7 +241,14 @@ describe("traces route", () => {
     });
     await renderAt("/traces");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert.querySelector("img")).toHaveAttribute(
+      "src",
+      expect.stringContaining("lina-alerta.png"),
+    );
+    expect(alert).toHaveTextContent("Não foi possível carregar os traces.");
+    expect(alert).toHaveTextContent("Confira a conexão e tente de novo.");
+    await userEvent.click(within(alert).getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByRole("table")).toBeInTheDocument();
   });
 });
@@ -341,7 +348,10 @@ describe("trace detail modal", () => {
     await renderAt(`/traces?trace=${TRACE_ID}`);
 
     const dialog = await screen.findByRole("dialog");
-    await userEvent.click(await within(dialog).findByRole("button", { name: "Tentar de novo" }));
+    const retry = await within(dialog).findByRole("button", { name: "Tentar de novo" });
+    await act(async () => {
+      await userEvent.click(retry);
+    });
     expect(await screen.findByText("Linha do tempo · 6,5 s")).toBeInTheDocument();
   });
 

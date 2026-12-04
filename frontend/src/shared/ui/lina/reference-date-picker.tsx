@@ -58,7 +58,7 @@ function ReferenceDatePicker({ value, onValueChange, className }: ReferenceDateP
         <Popover.Positioner side="bottom" align="end" sideOffset={8} className="z-50">
           <Popover.Popup
             data-slot="reference-date-popup"
-            className="flex w-[min(22rem,calc(100vw-2.5rem))] flex-col gap-2 rounded-large border border-glass-stroke bg-surface p-4 text-foreground shadow-float outline-none origin-(--transform-origin) transition-[translate,scale,opacity] duration-(--duration-open) ease-standard data-starting-style:-translate-y-1 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:duration-(--duration-quick) motion-reduce:data-starting-style:translate-y-0 motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100"
+            className="flex w-[min(22rem,calc(100vw-2.5rem))] flex-col gap-2 rounded-large border border-glass-stroke bg-surface p-4 text-foreground shadow-float outline-none transition-[translate,opacity] duration-(--duration-open) ease-standard data-starting-style:translate-y-2 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--duration-quick) motion-reduce:data-starting-style:translate-y-0"
           >
             <Popover.Description className="text-center text-caption text-muted-foreground">
               As respostas usam os documentos vigentes nesta data.

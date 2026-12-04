@@ -1,14 +1,10 @@
-import { AnimatePresence, motion, useAnimationControls } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import * as React from "react";
 import {
-  ENTRANCE_STEP,
-  popOrigin,
-  popTransition,
-  popVariants,
   quickTransition,
-  rise,
+  riseWhen,
   standardTransition,
-  travelTransition,
+  useMotionAllowed,
 } from "@/shared/lib/motion";
 import { AnswerBlock } from "@/shared/ui/lina/answer-block";
 import { ConversationEvent } from "@/shared/ui/lina/conversation-event";
@@ -23,7 +19,7 @@ import { WelcomeIntro, WelcomeSuggestions } from "./chat-welcome";
 const WELCOME_WIDTH = 656;
 const DOCKED_WIDTH = 880;
 
-const leaving = { opacity: 0, scale: 0.97, transition: quickTransition };
+const leaving = { opacity: 0, transition: quickTransition };
 
 /**
  * The home conversation. Welcome state: mascot, greeting, composer and suggestions centered.
@@ -50,6 +46,7 @@ function ChatConversation({
   bootstrapping?: boolean;
   animateWelcome?: boolean;
 }) {
+  const motionAllowed = useMotionAllowed();
   const { entries, waiting } = conversation;
   const send = (text: string) => {
     if (!bootstrapping) conversation.send(text, referenceDate);
@@ -60,16 +57,7 @@ function ChatConversation({
   // `initial={false}` on AnimatePresence cascades to every descendant, so use it only when mounting
   // into an existing thread (no replayed entrance); an empty conversation plays the welcome entrance.
   const [startedAtMount] = React.useState(started);
-  const presenceInitial = startedAtMount ? false : undefined;
-
-  // The composer lives across the whole conversation, so its rise is replayed on every welcome cycle.
-  const composerRise = useAnimationControls();
-  React.useEffect(() => {
-    if (started) return;
-    const { initial, animate, transition } = rise(ENTRANCE_STEP * 3);
-    composerRise.set(initial);
-    void composerRise.start({ ...animate, transition });
-  }, [started, composerRise]);
+  const presenceInitial = startedAtMount || !motionAllowed ? false : undefined;
 
   // Keep the newest message in view; the thread grows from outside React (answer streaming later).
   React.useEffect(() => {
@@ -96,36 +84,23 @@ function ChatConversation({
     >
       <AnimatePresence mode="popLayout" initial={presenceInitial}>
         {started ? (
-          <motion.div
+          <div
             key="thread"
             ref={threadRef}
             role="log"
             aria-label="Conversa com a Lina"
             aria-live="polite"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
             className="min-h-0 w-full flex-1 overflow-y-auto px-1 pt-1 pb-3 md:pt-6"
           >
             <div className="flex flex-col gap-(--gap-messages)">
               {entries.map((entry, index) => (
                 <React.Fragment key={entry.id}>
-                  <motion.div
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ ...standardTransition, delay: 0.15 }}
-                  >
+                  <motion.div {...riseWhen(motionAllowed && index === entries.length - 1)}>
                     <QuestionBubble time={formatSentAt(entry.question.sentAt)}>
                       {entry.question.text}
                     </QuestionBubble>
                   </motion.div>
-                  <motion.div
-                    variants={popVariants}
-                    initial="hidden"
-                    animate="visible"
-                    style={popOrigin}
-                    // The first answer pops together with the composer's trip to the bottom.
-                    transition={{ ...popTransition, delay: index === 0 ? 0 : 0.45 }}
-                  >
+                  <motion.div {...riseWhen(motionAllowed && index === entries.length - 1)}>
                     <AnswerBlock
                       status={entry.answer.status}
                       text={"text" in entry.answer ? entry.answer.text : undefined}
@@ -166,65 +141,69 @@ function ChatConversation({
                     />
                   </motion.div>
                   {entry.answer.status === "escalated" && entry.answer.ticketId ? (
-                    <motion.div
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={standardTransition}
-                    >
+                    <motion.div {...riseWhen(motionAllowed && index === entries.length - 1)}>
                       <ConversationEvent ticketId={entry.answer.ticketId} />
                     </motion.div>
                   ) : null}
                 </React.Fragment>
               ))}
             </div>
-          </motion.div>
+          </div>
         ) : (
-          <WelcomeMotion key="intro">
+          <motion.div
+            key="intro"
+            {...riseWhen(motionAllowed)}
+            exit={motionAllowed ? leaving : undefined}
+            className="flex w-full justify-center"
+          >
             <WelcomeIntro animateGreeting={animateWelcome} />
-          </WelcomeMotion>
+          </motion.div>
         )}
       </AnimatePresence>
 
       <motion.div
-        layout="position"
-        transition={travelTransition}
+        layout={motionAllowed ? "position" : false}
+        layoutDependency={started}
+        transition={standardTransition}
         className={started ? "flex w-full justify-center" : "mt-8.5 flex w-full justify-center"}
       >
         <motion.div
           initial={false}
           animate={{ maxWidth: started ? DOCKED_WIDTH : WELCOME_WIDTH }}
-          transition={travelTransition}
+          transition={motionAllowed ? standardTransition : { duration: 0 }}
           className="w-full"
         >
-          {/* Rises in with the welcome sequence; input stays usable while it fades. */}
-          <motion.div ref={composerRef} initial={rise().initial} animate={composerRise}>
+          <div
+            ref={composerRef}
+            className={
+              started
+                ? undefined
+                : "motion-safe:animate-[composer-enter_var(--duration-open)_var(--ease-standard)]"
+            }
+          >
             <TextField
               disabled={waiting || bootstrapping}
               onSubmit={send}
               className="w-full"
               placeholder={waiting ? "Pergunta em andamento..." : undefined}
             />
-          </motion.div>
+          </div>
         </motion.div>
       </motion.div>
 
       <AnimatePresence mode="popLayout" initial={presenceInitial}>
         {started || bootstrapping ? null : (
-          <WelcomeMotion key="suggestions">
+          <motion.div
+            key="suggestions"
+            {...riseWhen(motionAllowed)}
+            exit={motionAllowed ? leaving : undefined}
+            className="flex w-full justify-center"
+          >
             <WelcomeSuggestions onSelect={send} />
-          </WelcomeMotion>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>
-  );
-}
-
-/** Wrapper that fades and shrinks a welcome piece out when the first question is sent. */
-function WelcomeMotion({ children }: { children: React.ReactNode }) {
-  return (
-    <motion.div exit={leaving} className="flex w-full justify-center">
-      {children}
-    </motion.div>
   );
 }
 

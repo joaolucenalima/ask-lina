@@ -6,6 +6,7 @@ import { ChatConversation, useConversation } from "@/modules/chat";
 import { useSourcePanel } from "@/modules/documents";
 import { getTodayIsoDate } from "@/shared/lib/date";
 import { SourcePanel } from "@/shared/ui/lina/source-panel";
+import { RetryButton } from "@/shared/ui/retry-button";
 
 import { loadEntries, sessionIdSchema } from "@/modules/chat/api/history";
 import { useHistory } from "@/modules/chat/model/history-provider";
@@ -92,15 +93,12 @@ function SessionView({
                 : "Não consegui abrir a conversa."}
             </p>
             {!(error instanceof ApiError && error.status === 404) && (
-              <button
-                type="button"
+              <RetryButton
                 onClick={() => {
                   setError(undefined);
                   setAttempt(attempt + 1);
                 }}
-              >
-                Tentar de novo
-              </button>
+              />
             )}
           </div>
         ) : (
