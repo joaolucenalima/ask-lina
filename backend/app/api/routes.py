@@ -19,6 +19,7 @@ from app.api.schemas import (
     ChatRequest,
     DocumentItemResponse,
     DocumentsResponse,
+    DocumentVersionResponse,
     EscalationsResponse,
     HealthResponse,
     ItemHeading,
@@ -26,11 +27,13 @@ from app.api.schemas import (
 from app.api.sse import chat_events
 from app.config import Settings
 from app.observability.tracing import TraceEvent, TraceStore
+from app.retrieval.catalog import DocumentCatalog
 
 router = APIRouter()
 
 TraceId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$", description="trace_id (12 hex)")]
 DocId = Annotated[str, Path(pattern=r"^[a-z0-9_-]{1,40}$", description="doc_id, ex.: regulamento")]
+VersionNumber = Annotated[str, Path(pattern=r"^\d+\.\d+$", description="versão, ex.: 2.0")]
 ItemNumber = Annotated[str, Path(pattern=r"^\d+\.\d+$", description="item no formato N.N, ex.: 5.2")]
 
 UNAVAILABLE = {
@@ -65,6 +68,18 @@ def _agent_status(request: Request) -> AgentStatus:
 def _trace_store(request: Request) -> TraceStore | None:
     store: TraceStore | None = request.app.state.trace_store
     return store
+
+
+def ready_catalog(request: Request) -> DocumentCatalog:
+    """The document catalog, which does not depend on the agent or on the API key."""
+    catalog: DocumentCatalog | None = request.app.state.catalog
+    if catalog is None:
+        agent = _agent(request)
+        if agent is not None and agent.index is not None:
+            catalog = agent.index.catalog
+    if catalog is None:
+        raise HTTPException(status_code=503, detail="A base de documentos está indisponível.")
+    return catalog
 
 
 def ready_agent(request: Request) -> LinaAgent:
@@ -126,15 +141,36 @@ async def chat(
 def documents(
     request: Request,
     reference_date: Annotated[date, Query(description="Data de referência (AAAA-MM-DD).")],
+    include_history: Annotated[
+        bool, Query(description="Também as versões anteriores e futuras, cada uma com o status.")
+    ] = False,
 ) -> DocumentsResponse:
-    """Documents and versions in force on the date, with their item numbers."""
-    agent = ready_agent(request)
-    if agent.index is None:
-        raise HTTPException(status_code=503, detail="A base de documentos está indisponível.")
+    """Documents and versions in force on the date (all versions with `include_history`), with
+    status, neighbouring versions and item titles. Works without the agent."""
+    catalog = ready_catalog(request)
     return DocumentsResponse(
         reference_date=reference_date,
-        corpus_version=agent.index.corpus_version,
-        documents=agent.index.list_effective_documents(reference_date),
+        corpus_version=catalog.corpus_version,
+        documents=catalog.list_documents(reference_date, include_history),
+    )
+
+
+@router.get("/api/documents/{doc_id}/versions/{version}")
+def document_version(
+    request: Request,
+    doc_id: DocId,
+    version: VersionNumber,
+    reference_date: Annotated[date, Query(description="Data de referência (AAAA-MM-DD).")],
+) -> DocumentVersionResponse:
+    """One document version in full, with its status on the date (for the reading screen)."""
+    catalog = ready_catalog(request)
+    found = catalog.get_version(doc_id, version, reference_date)
+    if found is None:
+        raise HTTPException(
+            status_code=404, detail=f"Documento {doc_id} v{version} não encontrado."
+        )
+    return DocumentVersionResponse(
+        reference_date=reference_date, corpus_version=catalog.corpus_version, **found.model_dump()
     )
 
 

@@ -7,7 +7,8 @@ from collections import defaultdict
 from app.corpus.models import Chunk, Document
 
 
-def build_chunks(documents: list[Document]) -> list[Chunk]:
+def next_versions(documents: list[Document]) -> dict[str, str | None]:
+    """`<doc_id>@<version>` of each document → ref of the next version of the same document."""
     versions: dict[str, list[Document]] = defaultdict(list)
     for document in documents:
         versions[document.doc_id].append(document)
@@ -17,7 +18,11 @@ def build_chunks(documents: list[Document]) -> list[Chunk]:
         group.sort(key=lambda document: document.effective_from)
         for current, following in zip(group, [*group[1:], None], strict=True):
             next_version[current.ref] = following.ref if following else None
+    return next_version
 
+
+def build_chunks(documents: list[Document]) -> list[Chunk]:
+    next_version = next_versions(documents)
     return [
         Chunk(
             chunk_id=f"{document.ref}#{item.number}",

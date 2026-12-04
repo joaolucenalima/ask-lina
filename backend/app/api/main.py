@@ -1,9 +1,10 @@
 """FastAPI application (phase 9). Run from backend/:
     uv run uvicorn app.api.main:app --reload
 
-At startup the server builds the index (local embeddings) and the agent. Without
-ANTHROPIC_API_KEY the API still starts (health, traces, tickets) and /api/chat answers 503; if
-the index fails, the agent runs in degraded mode and every question becomes an abstention.
+At startup the server loads the document catalog (no key needed), then builds the index (local
+embeddings) and the agent. Without ANTHROPIC_API_KEY the API still starts (health, documents,
+traces, tickets) and /api/chat answers 503; if the index fails, the agent runs in degraded mode
+and every question becomes an abstention.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from app.api.routes import router
 from app.api.schemas import AgentStatus
 from app.config import Settings, get_settings
 from app.observability.tracing import TraceStore
+from app.retrieval.catalog import DocumentCatalog
 from app.retrieval.index import build_index
 
 logger = logging.getLogger(__name__)
@@ -47,6 +49,15 @@ def build_agent(
     return agent, "ready" if index is not None else "degraded"
 
 
+def build_catalog(settings: Settings) -> DocumentCatalog | None:
+    """Loads the documents only (no embeddings): the Documentos screens need no API key."""
+    try:
+        return DocumentCatalog.from_dir(settings.corpus_dir)
+    except Exception as error:  # noqa: BLE001 - the endpoints answer 503 instead
+        logger.error("document catalog unavailable: %s: %s", type(error).__name__, error)
+        return None
+
+
 def create_app(
     settings: Settings | None = None,
     trace_store: TraceStore | None = None,
@@ -57,6 +68,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if app.state.catalog is None and settings.api_load_agent:
+            app.state.catalog = await anyio.to_thread.run_sync(build_catalog, settings)
         if app.state.agent is None and settings.api_load_agent:
             built, status = await anyio.to_thread.run_sync(
                 build_agent, settings, app.state.trace_store
@@ -74,6 +87,7 @@ def create_app(
         if settings.trace_enabled else None
     )
     app.state.agent = agent
+    app.state.catalog = agent.index.catalog if agent is not None and agent.index else None
     app.state.agent_status = (
         "not_loaded" if agent is None else "ready" if agent.index is not None else "degraded"
     )

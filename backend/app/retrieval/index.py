@@ -5,24 +5,14 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
-from pydantic import BaseModel
-
 from app.config import Settings, get_settings
 from app.corpus.chunker import build_chunks
 from app.corpus.loader import load_corpus
 from app.corpus.models import Document
+from app.retrieval.catalog import DocumentCatalog, DocumentSummary
 from app.retrieval.embeddings import E5Embedder, Embedder, cached_passage_vectors
 from app.retrieval.hybrid import HybridRetriever, RetrievedPassage, SearchMode
 from app.retrieval.validity import status_at
-
-
-class DocumentSummary(BaseModel):
-    doc_id: str
-    title: str
-    version: str
-    effective_from: date
-    effective_until: date | None
-    items: list[str]
 
 
 class CorpusIndex:
@@ -83,20 +73,12 @@ class CorpusIndex:
             (d for d in self.documents if (d.doc_id, d.version) == (doc_id, version)), None
         )
 
+    @property
+    def catalog(self) -> DocumentCatalog:
+        return DocumentCatalog(self.documents, self.corpus_version)
+
     def list_effective_documents(self, reference_date: date) -> list[DocumentSummary]:
-        return [
-            DocumentSummary(
-                doc_id=document.doc_id,
-                title=document.title,
-                version=document.version,
-                effective_from=document.effective_from,
-                effective_until=document.effective_until,
-                items=[item.number for item in document.items],
-            )
-            for document in self.documents
-            if document.effective_from <= reference_date
-            and (document.effective_until is None or reference_date <= document.effective_until)
-        ]
+        return self.catalog.list_documents(reference_date)
 
     def has_item(self, doc_id: str, version: str, item: str) -> bool:
         return (doc_id, version, item) in self._by_key

@@ -241,6 +241,12 @@ def test_startup_without_api_key_keeps_the_api_up(
         response = ask(client)
         assert response.status_code == 503
         assert "ANTHROPIC_API_KEY" in response.json()["detail"]
+        # The documents screens do not need the key.
+        listed = client.get("/api/documents", params={"reference_date": TODAY})
+        assert listed.status_code == 200 and len(listed.json()["documents"]) == 4
+        assert client.get(
+            "/api/documents/faq/versions/1.0", params={"reference_date": TODAY}
+        ).status_code == 200
 
 
 def test_rate_limit_per_session(index: CorpusIndex, settings: Settings) -> None:
@@ -406,3 +412,142 @@ def test_item_requires_reference_date_and_index(index: CorpusIndex, settings: Se
 
     degraded, _ = make_client(None, settings, [], index_error="sem índice")
     assert item(degraded, "regulamento/items/5.2").status_code == 503
+
+
+# --- documents with history and one version in full ----------------------------------------
+
+
+def history(client: TestClient, day: str) -> dict[str, dict[str, Any]]:
+    response = client.get(
+        "/api/documents", params={"reference_date": day, "include_history": "true"}
+    )
+    assert response.status_code == 200
+    return {f"{d['doc_id']}@{d['version']}": d for d in response.json()["documents"]}
+
+
+def test_history_lists_every_version_with_its_status(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    client, _ = make_client(index, settings, [])
+
+    def statuses(day: str) -> dict[str, str]:
+        return {ref: doc["status"] for ref, doc in history(client, day).items()}
+
+    expected = {
+        "2026-09-15": {
+            "regulamento@1.0": "effective", "regulamento@2.0": "future",
+            "taxas@1.0": "effective", "taxas@2.0": "future",
+            "kyc@1.0": "effective", "faq@1.0": "future",
+        },
+        TODAY: {
+            "regulamento@1.0": "superseded", "regulamento@2.0": "effective",
+            "taxas@1.0": "effective", "taxas@2.0": "future",
+            "kyc@1.0": "effective", "faq@1.0": "effective",
+        },
+        "2027-01-15": {
+            "regulamento@1.0": "superseded", "regulamento@2.0": "effective",
+            "taxas@1.0": "superseded", "taxas@2.0": "effective",
+            "kyc@1.0": "effective", "faq@1.0": "effective",
+        },
+    }
+    for day, wanted in expected.items():
+        assert statuses(day) == wanted
+    assert all(
+        doc["is_effective"] == (doc["status"] == "effective")
+        for doc in history(client, TODAY).values()
+    )
+
+
+def test_default_listing_keeps_only_versions_in_force_and_old_fields(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    client, _ = make_client(index, settings, [])
+
+    default = client.get("/api/documents", params={"reference_date": TODAY}).json()
+    explicit = client.get(
+        "/api/documents", params={"reference_date": TODAY, "include_history": "false"}
+    ).json()
+
+    assert default == explicit
+    assert {d["status"] for d in default["documents"]} == {"effective"}
+    regulamento = next(d for d in default["documents"] if d["doc_id"] == "regulamento")
+    assert regulamento["items"][:2] == ["1.1", "1.2"] and regulamento["effective_until"] is None
+
+
+def test_history_links_neighbouring_versions_and_titles_items(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    client, _ = make_client(index, settings, [])
+
+    docs = history(client, TODAY)
+
+    assert (docs["regulamento@1.0"]["supersedes"], docs["regulamento@1.0"]["superseded_by"]) == (
+        None, "2.0")
+    assert (docs["regulamento@2.0"]["supersedes"], docs["regulamento@2.0"]["superseded_by"]) == (
+        "1.0", None)
+    assert docs["taxas@2.0"]["supersedes"] == "1.0" and docs["taxas@1.0"]["superseded_by"] == "2.0"
+    assert docs["faq@1.0"]["supersedes"] is None and docs["faq@1.0"]["superseded_by"] is None
+    titles = docs["regulamento@2.0"]["item_titles"]
+    assert [entry["item"] for entry in titles] == docs["regulamento@2.0"]["items"]
+    assert len(titles) == 19 and all(entry["title"] for entry in titles)
+
+
+def version(client: TestClient, path: str, day: str = TODAY) -> Any:
+    return client.get(f"/api/documents/{path}", params={"reference_date": day})
+
+
+def test_version_in_full_with_status_and_effective_version(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    client, _ = make_client(index, settings, [])
+
+    old = version(client, "regulamento/versions/1.0").json()
+
+    assert old["corpus_version"] == index.corpus_version and old["reference_date"] == TODAY
+    assert (old["doc_id"], old["version"], old["status"]) == ("regulamento", "1.0", "superseded")
+    assert old["is_effective"] is False
+    assert (old["supersedes"], old["superseded_by"], old["effective_version"]) == (
+        None, "2.0", "2.0")
+    assert old["effective_from"] == "2026-01-01" and old["effective_until"] == "2026-09-30"
+    assert len(old["items"]) == 17 and old["title"]
+    five_two = next(entry for entry in old["items"] if entry["item"] == "5.2")
+    assert five_two["title"] and "10 dias úteis" in five_two["text"]
+
+    current = version(client, "regulamento/versions/2.0").json()
+    assert current["status"] == "effective" and current["effective_version"] == "2.0"
+
+
+def test_version_without_any_version_in_force(index: CorpusIndex, settings: Settings) -> None:
+    client, _ = make_client(index, settings, [])
+
+    body = version(client, "faq/versions/1.0", "2026-09-15").json()
+
+    assert body["status"] == "future" and body["is_effective"] is False
+    assert body["effective_version"] is None and body["items"]
+
+
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [
+        ("regulamento/versions/9.0", 404),
+        ("inexistente/versions/1.0", 404),
+        ("regulamento/versions/v2", 422),
+        ("Regulamento!/versions/1.0", 422),
+    ],
+)
+def test_version_lookup_errors(
+    index: CorpusIndex, settings: Settings, path: str, status: int
+) -> None:
+    client, _ = make_client(index, settings, [])
+
+    response = version(client, path)
+
+    assert response.status_code == status
+    if status == 404:
+        assert "não encontrado" in response.json()["detail"]
+
+
+def test_version_requires_reference_date(index: CorpusIndex, settings: Settings) -> None:
+    client, _ = make_client(index, settings, [])
+
+    assert client.get("/api/documents/regulamento/versions/1.0").status_code == 422

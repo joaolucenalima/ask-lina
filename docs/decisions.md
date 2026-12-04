@@ -206,3 +206,9 @@ As duas falhas restantes da decisão 014 têm a mesma causa: a resposta estava c
 - O rate limit fica em memória e vale para um processo só.
 - O limite por sessão pode ser contornado trocando de `session_id`. Para um ambiente local e fictício, isso basta.
 - `/api/escalations` devolve a pergunta como foi escrita, sem máscara, porque o atendimento humano precisa dela; o trace continua mascarado. Com CORS restrito ao frontend local, só o operador local acessa.
+
+## 017 — Documentos pela API, sem depender do agente
+
+A tela Documentos do frontend lia os `.md` direto do repositório. Para ter uma só fonte de verdade (a vigência calculada pelo backend), `GET /api/documents` ganhou `include_history` e, por documento, `status`, `is_effective`, `supersedes`, `superseded_by` e `item_titles`. O novo `GET /api/documents/{doc_id}/versions/{version}` devolve a versão completa, com `effective_version` (a versão do mesmo documento vigente na data, ou `null`). Os campos antigos não mudaram. O `status` vem de `validity.status_at`, que agora aceita qualquer objeto com janela de vigência (chunk ou documento); não há regra nova de vigência.
+
+**Sem chave da API.** Esses endpoints só precisam dos documentos carregados, não dos embeddings. O `DocumentCatalog` (`app/retrieval/catalog.py`) é montado no início do lifespan, antes do agente, então a tela funciona sem `ANTHROPIC_API_KEY` e mesmo com o índice em modo degradado. `/api/chat` e o endpoint de item (`/items/`) continuam dependendo do agente e respondem 503 como antes. A tool `list_effective_documents` do agente continua devolvendo só os campos antigos, para não mudar o que o modelo lê.
