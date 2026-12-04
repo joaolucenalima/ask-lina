@@ -7,6 +7,7 @@ import math
 from collections.abc import AsyncIterable, Callable
 from datetime import date, datetime
 from functools import partial
+from threading import Lock
 from typing import Annotated, Any, Literal
 
 import redis
@@ -17,7 +18,8 @@ from pydantic import BaseModel
 from app.agent.escalation import EscalationStore
 from app.agent.loop import LinaAgent
 from app.agent.memory import SESSION_ID, ConversationMemory
-from app.agent.schemas import LinaAnswer
+from app.agent.progress import ProgressListener
+from app.agent.schemas import AgentResult, LinaAnswer
 from app.api.owner import owner_key
 from app.api.rate_limit import RateLimiter
 from app.api.schemas import (
@@ -55,6 +57,13 @@ TRACE_SCAN_LIMIT = 2000  # newest traces read from the JSONL files when local tr
 SESSIONS_SCANNED = 200  # conversations read per listing (the sidebar caps at 200 too)
 
 AGENT_UNAVAILABLE = "A Lina está indisponível no momento. Tente novamente mais tarde."
+
+# The deployed API uses one worker. Shared stripes keep lock storage bounded.
+_CHAT_LOCKS = tuple(Lock() for _ in range(256))
+
+
+def _chat_lock(session_id: str):
+    return _CHAT_LOCKS[hash(session_id) % len(_CHAT_LOCKS)]
 
 
 class TraceResponse(BaseModel):
@@ -128,7 +137,8 @@ def chat_request(body: ChatRequest, request: Request, owner: Owner) -> ChatReque
             status_code=413,
             detail=f"Pergunta acima de {settings.api_max_question_chars} caracteres.",
         )
-    ready_agent(request)
+    if not body.session_id:
+        ready_agent(request)
     limiter: RateLimiter = request.app.state.rate_limiter
     key = f"session:{body.session_id}" if body.session_id else f"owner:{owner}"
     wait = limiter.check(key)
@@ -146,6 +156,12 @@ def chat_request(body: ChatRequest, request: Request, owner: Owner) -> ChatReque
             raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
         if not mine:
             raise HTTPException(status_code=404, detail=NOT_FOUND)
+        if _agent(request) is None:
+            try:
+                if not _handoff(request, body.session_id, owner)[1]:
+                    ready_agent(request)
+            except redis.RedisError:
+                raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
     return body
 
 
@@ -165,12 +181,62 @@ def health(request: Request) -> HealthResponse:
     )
 
 
+def _tickets(request: Request) -> EscalationStore:
+    agent = _agent(request)
+    return (
+        agent.escalations if agent
+        else EscalationStore(_settings(request).data_dir / "lina.sqlite3")
+    )
+
+
+def _handoff(
+    request: Request, session_id: str, owner: str,
+) -> tuple[str, str | None]:
+    memory = _memory(request)
+    conversation_id = memory.conversation_id(session_id, owner)
+    if conversation_id is None:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+
+    store = _tickets(request)
+    ticket_id = store.handoff(conversation_id)
+    if ticket_id:
+        return conversation_id, ticket_id
+
+    for turn in memory.messages(session_id):
+        if turn.action != "abstain_and_escalate":
+            continue
+        ticket_id = ((turn.payload or {}).get("answer") or {}).get("ticket_id")
+        if ticket_id:
+            store.link(conversation_id, ticket_id)
+            return conversation_id, ticket_id
+    return conversation_id, None
+
+
+def _run_chat(
+    request: Request, owner: str, body: ChatRequest, listener: ProgressListener,
+) -> AgentResult | str:
+    if not body.session_id:
+        return ready_agent(request).answer(body.question, body.reference_date, listener=listener)
+
+    session_id = body.session_id
+    with _chat_lock(session_id):
+        memory = _memory(request)
+        conversation_id, ticket_id = _handoff(request, session_id, owner)
+        if ticket_id:
+            memory.append(session_id, body.reference_date, body.question, "", None, flagged=False)
+            return ticket_id
+
+        return ready_agent(request).answer(
+            body.question, body.reference_date, session_id, listener=listener,
+            conversation_id=conversation_id,
+        )
+
+
 @router.post("/api/chat", response_class=EventSourceResponse)
 async def chat(
-    request: Request, body: Annotated[ChatRequest, Depends(chat_request)]
+    request: Request, body: Annotated[ChatRequest, Depends(chat_request)], owner: Owner,
 ) -> AsyncIterable[ServerSentEvent]:
-    """Stream: status → passages → delta (draft) → final (after the output guard) | error."""
-    async for event in chat_events(ready_agent(request), body):
+    async for event in chat_events(body, partial(_run_chat, request, owner)):
         yield event
 
 
@@ -267,12 +333,7 @@ def escalations(
     request: Request, limit: Annotated[int, Query(ge=1, le=500)] = 50
 ) -> EscalationsResponse:
     """Human escalation tickets, newest first (the question is kept as written, for follow-up)."""
-    agent = _agent(request)
-    store = (
-        agent.escalations if agent
-        else EscalationStore(_settings(request).data_dir / "lina.sqlite3")
-    )
-    return EscalationsResponse(tickets=store.list(limit))
+    return EscalationsResponse(tickets=_tickets(request).list(limit))
 
 
 def _owner_turns(
@@ -482,6 +543,7 @@ def session_messages(
         _owned(memory, session_id, owner)
         summary = memory.summary(session_id)
         turns = memory.messages(session_id)
+        handoff = _handoff(request, session_id, owner) if summary else None
     except redis.RedisError:
         raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
     if summary is None:  # claimed but no turn yet, or expired between the two reads
@@ -502,7 +564,7 @@ def session_messages(
         ))
     return SessionMessagesResponse(
         session_id=session_id, title=summary.title, expires_at=summary.expires_at,
-        messages=messages,
+        messages=messages, handoff_ticket_id=handoff[1] if handoff else None,
     )
 
 
@@ -511,8 +573,9 @@ def delete_session(request: Request, session_id: SessionIdPath, owner: Owner) ->
     """Delete one of the caller's conversations (history and model memory)."""
     memory = _memory(request)
     try:
-        _owned(memory, session_id, owner)
-        memory.clear(session_id)
+        with _chat_lock(session_id):
+            _owned(memory, session_id, owner)
+            memory.clear(session_id)
     except redis.RedisError:
         raise HTTPException(status_code=503, detail=HISTORY_UNAVAILABLE) from None
     return Response(status_code=204)

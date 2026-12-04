@@ -97,7 +97,7 @@ class SessionMessage(BaseModel):
     created_at: datetime
     reference_date: date
     question: str
-    action: str
+    action: str | None
     answer_text: str
     # Full answer as delivered (citations, limitations, ticket); None for turns stored without it.
     answer: LinaAnswer | None
@@ -110,6 +110,7 @@ class SessionMessagesResponse(BaseModel):
     title: str
     expires_at: datetime | None  # the conversation disappears then, unless a new message comes
     messages: list[SessionMessage]
+    handoff_ticket_id: str | None = None
 
 
 class TraceListItem(BaseModel):

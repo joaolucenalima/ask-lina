@@ -1,20 +1,27 @@
 """Phase 9: HTTP API with SSE chat, documents, tickets, CORS and rate limit (fake Anthropic
 client; the agent runs for real over the official corpus with fake embeddings)."""
 
+import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import pytest
+import redis
 from anthropic.types import Message
 from fastapi.testclient import TestClient
 
 from app.agent.loop import LinaAgent
 from app.agent.memory import ConversationMemory, redis_client
-from app.agent.progress import Progress, draft_answer, tool_status
+from app.agent.progress import Progress, ProgressListener, draft_answer, tool_status
 from app.api.main import build_agent, create_app
+from app.api.owner import owner_key_of
 from app.api.rate_limit import RateLimiter
+from app.api.schemas import ChatRequest
+from app.api.sse import chat_events
 from app.config import Settings, get_settings
 from app.retrieval.index import CorpusIndex, build_index
 from tests.conftest import FakeEmbedder
@@ -839,3 +846,137 @@ def test_cli_session_claimed_by_another_owner_stays_private(
 
     assert ana.get(f"/api/traces/{stolen}").status_code == 404
     assert stolen not in {t["trace_id"] for t in ana.get("/api/traces").json()["traces"]}
+
+
+def test_escalated_chat_saves_followups_and_keeps_the_original_ticket(
+    index: CorpusIndex, settings: Settings,
+) -> None:
+    client, agent = make_client(index, settings, [
+        final(action="abstain_and_escalate", escalation_reason="Sem regra na base."),
+        *answered(),
+    ])
+
+    first = sse(ask(client, session_id="handoff").text)
+    ticket_id = first[-1][1]["answer"]["ticket_id"]
+    calls = len(agent.client.messages.calls)
+
+    for message in ("Tenho mais um detalhe.", "O pedido foi feito ontem."):
+        assert sse(ask(client, message, session_id="handoff").text) == [
+            ("message_saved", {"ticket_id": ticket_id}),
+        ]
+
+    history = client.get("/api/sessions/handoff/messages").json()
+    assert history["handoff_ticket_id"] == ticket_id
+    assert [turn["question"] for turn in history["messages"]] == [
+        QUESTION, "Tenho mais um detalhe.", "O pedido foi feito ontem.",
+    ]
+    assert all(turn["action"] is None and turn["answer"] is None
+               and turn["trace_id"] is None for turn in history["messages"][1:])
+    assert [ticket.ticket_id for ticket in agent.escalations.list()] == [ticket_id]
+    assert len(agent.client.messages.calls) == calls
+
+    assert sse(ask(client, session_id="new-chat").text)[-1][1]["answer"]["action"] == "answer"
+
+
+def test_handoff_survives_a_failed_history_write(
+    index: CorpusIndex, settings: Settings, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, agent = make_client(index, settings, [])
+    original_append = agent.memory.append
+
+    def unavailable(*args: Any, **kwargs: Any) -> None:
+        raise redis.ConnectionError("history unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(agent.memory, "append", unavailable)
+        first = sse(ask(client, "   ", session_id="handoff").text)
+        ticket_id = first[-1][1]["answer"]["ticket_id"]
+        assert names(sse(ask(client, "Complemento", session_id="handoff").text)) == ["error"]
+
+    assert agent.memory.append == original_append
+    client.app.state.agent = None
+    assert sse(ask(client, "Complemento", session_id="handoff").text) == [
+        ("message_saved", {"ticket_id": ticket_id}),
+    ]
+    assert len(agent.escalations.list()) == 1
+
+
+def test_existing_escalation_is_recovered_from_history(
+    index: CorpusIndex, settings: Settings,
+) -> None:
+    client, agent = make_client(index, settings, [final(action="abstain_and_escalate")])
+    client.get("/api/sessions")
+
+    assert agent.memory.claim("legacy", owner_key_of(client.cookies["lina_owner"]))
+    result = agent.answer(QUESTION, date.fromisoformat(TODAY), "legacy")
+    assert sse(ask(client, "Complemento", session_id="legacy").text) == [
+        ("message_saved", {"ticket_id": result.answer.ticket_id}),
+    ]
+    assert len(agent.escalations.list()) == 1
+
+
+
+def test_concurrent_followup_waits_for_handoff(
+    index: CorpusIndex, settings: Settings, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client, agent = make_client(index, settings, [final(action="abstain_and_escalate")])
+    client.get("/api/sessions")
+    running = Event()
+    release = Event()
+    original_answer = agent.answer
+
+    def paused(*args: Any, **kwargs: Any) -> Any:
+        running.set()
+        assert release.wait(5)
+        return original_answer(*args, **kwargs)
+
+    monkeypatch.setattr(agent, "answer", paused)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(ask, client, session_id="parallel")
+        try:
+            assert running.wait(5)
+            followup = pool.submit(ask, client, "Complemento", session_id="parallel")
+        finally:
+            release.set()
+        ticket_id = sse(first.result().text)[-1][1]["answer"]["ticket_id"]
+        assert sse(followup.result().text) == [("message_saved", {"ticket_id": ticket_id})]
+
+    assert len(agent.escalations.list()) == 1
+
+
+
+def test_disconnected_stream_still_commits_the_handoff(
+    index: CorpusIndex, settings: Settings,
+) -> None:
+    client, agent = make_client(index, settings, [final(action="abstain_and_escalate")])
+    client.get("/api/sessions")
+    owner = owner_key_of(client.cookies["lina_owner"])
+    assert agent.memory.claim("disconnected", owner)
+    conversation_id = agent.memory.conversation_id("disconnected", owner)
+    release = Event()
+
+    def run(body: ChatRequest, listener: ProgressListener):
+        listener("status", {"stage": "started"})
+        assert release.wait(5)
+        return agent.answer(
+            body.question, body.reference_date, body.session_id, conversation_id=conversation_id,
+        )
+
+    async def disconnect() -> None:
+        stream = chat_events(ChatRequest(
+            question=QUESTION, reference_date=date.fromisoformat(TODAY),
+            session_id="disconnected",
+        ), run)
+        try:
+            assert (await anext(stream)).event == "status"
+            await stream.aclose()
+        finally:
+            release.set()
+
+    asyncio.run(disconnect())
+
+    tickets = agent.escalations.list()
+    assert len(tickets) == 1
+    assert sse(ask(client, "Complemento", session_id="disconnected").text) == [
+        ("message_saved", {"ticket_id": tickets[0].ticket_id}),
+    ]

@@ -25,6 +25,7 @@ type FailureReason = "error" | "interrupted" | "invalid" | "network" | "http";
 type ChatEvent =
   | { type: "status"; message?: string; traceId?: string }
   | { type: "delta"; text: string; attempt: number }
+  | { type: "message-saved"; ticketId: string }
   | { type: "final"; result: AnswerResult }
   | { type: "failed"; reason: FailureReason; message?: string };
 

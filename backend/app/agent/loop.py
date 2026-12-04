@@ -241,15 +241,18 @@ class LinaAgent:
         reference_date: date,
         session_id: str | None = None,
         listener: ProgressListener | None = None,
+        *,
+        conversation_id: str | None = None,
     ) -> AgentResult:
         """`listener` receives live progress events (status, passages, draft deltas) from this
         thread; see app/agent/progress.py. The returned answer is the only authoritative one."""
         if session_id is not None:
             check_session_id(session_id)
-        return self._answer(question, reference_date, session_id, Progress(listener))
+        return self._answer(question, reference_date, session_id, Progress(listener), conversation_id)
 
     def _answer(
-        self, question: str, reference_date: date, session_id: str | None, progress: Progress
+        self, question: str, reference_date: date, session_id: str | None, progress: Progress,
+        conversation_id: str | None,
     ) -> AgentResult:
         started = perf_counter()
         trace = AgentTrace(
@@ -292,14 +295,13 @@ class LinaAgent:
                 trace, REJECTED_ANSWER, "out_of_scope",
                 f"entrada rejeitada: {input_check.rejected_reason}",
             )
-            return self._result(answer, trace, started, rec)
+            return self._complete(answer, trace, started, rec, question, conversation_id)
 
         if self.index is None:  # degraded mode: never answer without sources
             trace.errors.append(f"índice indisponível: {self.index_error or 'não carregado'}")
             rec.emit("index.unavailable", error=self.index_error)
             answer = self._escalate(trace, DEGRADED_ANSWER, "technical_error", trace.errors[-1])
-            self._remember(answer, trace, input_check.text, rec)
-            return self._result(answer, trace, started, rec)
+            return self._complete(answer, trace, started, rec, input_check.text, conversation_id)
 
         history: list[Turn] = []
         if session_id:
@@ -335,8 +337,7 @@ class LinaAgent:
                 trace.cached_trace_id = cached.trace_id
                 progress.status("cache", "Encontrei uma resposta já verificada para esta pergunta.")
                 answer = cached.answer.model_copy(deep=True)
-                self._remember(answer, trace, input_check.text, rec)
-                return self._result(answer, trace, started, rec)
+                return self._complete(answer, trace, started, rec, input_check.text, conversation_id)
 
         answer = self._run_loop(self.index, input_check.text, history, trace, rec, progress)
         if self._cacheable(answer, trace) and self.response_cache:
@@ -346,12 +347,24 @@ class LinaAgent:
             )
             trace.cache_stored = True
             rec.emit("cache.store")
-        self._remember(answer, trace, input_check.text, rec)
-        return self._result(answer, trace, started, rec)
+        return self._complete(answer, trace, started, rec, input_check.text, conversation_id)
 
-    def _result(
-        self, answer: LinaAnswer, trace: AgentTrace, started: float, rec: TraceRecorder
+    def _complete(
+        self, answer: LinaAnswer, trace: AgentTrace, started: float, rec: TraceRecorder,
+        question: str, conversation_id: str | None,
     ) -> AgentResult:
+        if answer.action == "abstain_and_escalate":
+            category = answer.escalation_category or "no_evidence"
+            ticket = self.escalations.create(
+                trace.trace_id, trace.question, trace.reference_date, category,
+                answer.escalation_reason or "sem evidência suficiente na base", conversation_id,
+            )
+            answer.escalation_category = category
+            answer.ticket_id = ticket.ticket_id
+
+        if not trace.guard.input_rejected or conversation_id is not None:
+            self._remember(answer, trace, question, rec)
+
         trace.latency_ms = int((perf_counter() - started) * 1000)
         rec.emit(
             "answer.final",
@@ -774,22 +787,11 @@ class LinaAgent:
             escalation_reason=model_answer.escalation_reason,
             escalation_category=model_answer.escalation_category,
         )
-        if answer.action == "abstain_and_escalate":
-            category: EscalationCategory = model_answer.escalation_category or "no_evidence"
-            ticket = self.escalations.create(
-                trace.trace_id, trace.question, reference_date, category,
-                model_answer.escalation_reason or "sem evidência suficiente na base",
-            )
-            answer.escalation_category = category
-            answer.ticket_id = ticket.ticket_id
         return answer
 
     def _escalate(
         self, trace: AgentTrace, text: str, category: EscalationCategory, reason: str
     ) -> LinaAnswer:
-        ticket = self.escalations.create(
-            trace.trace_id, trace.question, trace.reference_date, category, reason
-        )
         return LinaAnswer(
             action="abstain_and_escalate",
             answer=text,
@@ -798,5 +800,4 @@ class LinaAgent:
             reference_date=trace.reference_date,
             escalation_reason=reason,
             escalation_category=category,
-            ticket_id=ticket.ticket_id,
         )
