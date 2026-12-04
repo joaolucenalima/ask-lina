@@ -1,5 +1,4 @@
 import type { z } from "zod";
-import { env } from "@/shared/config/env";
 import { SseParser, type SseMessage } from "./sse";
 
 /** HTTP failure (or an unusable response). `status` is 0 when the body did not match the schema. */
@@ -27,10 +26,6 @@ class ApiError extends Error {
   }
 }
 
-function url(path: string): string {
-  return `${env.VITE_API_URL}${path}`;
-}
-
 async function readBody(response: Response): Promise<unknown> {
   const text = await response.text().catch(() => "");
   try {
@@ -51,7 +46,7 @@ async function request<T extends z.ZodType>(
   path: string,
   { schema, signal }: { schema: T; signal?: AbortSignal },
 ): Promise<z.output<T>> {
-  const response = await fetch(url(path), {
+  const response = await fetch(path, {
     credentials: "include",
     signal,
     headers: { Accept: "application/json" },
@@ -72,7 +67,7 @@ async function* streamSse(
   body: unknown,
   { signal }: { signal?: AbortSignal } = {},
 ): AsyncGenerator<SseMessage> {
-  const response = await fetch(url(path), {
+  const response = await fetch(path, {
     method: "POST",
     credentials: "include",
     signal,

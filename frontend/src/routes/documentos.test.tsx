@@ -8,6 +8,12 @@ import { routeTree } from "../routeTree.gen";
 afterEach(() => vi.unstubAllGlobals());
 
 async function renderAt(url: string) {
+  const documentFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+    input === "/api/sessions"
+      ? Promise.resolve(jsonResponse({ sessions: [] }))
+      : documentFetch(input, init),
+  );
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [url] }),
@@ -71,7 +77,10 @@ function versionBody(overrides: Record<string, unknown> = {}) {
 describe("documents list route", () => {
   it("shows subtitle skeletons while the document list is loading", async () => {
     const response = Promise.withResolvers<Response>();
-    vi.stubGlobal("fetch", vi.fn(() => response.promise));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => response.promise),
+    );
     await renderAt("/documentos?date=2026-10-28");
 
     const loading = await screen.findByRole("status");

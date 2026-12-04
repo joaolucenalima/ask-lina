@@ -41,7 +41,11 @@ class OwnerCookieMiddleware:
         if is_new:  # missing or tampered: a new anonymous owner
             token = secrets.token_urlsafe(32)
         scope.setdefault("state", {})["owner_token"] = token
-        if not is_new:
+        issues_cookie = (scope["method"], scope["path"]) in {
+            ("GET", "/api/sessions"),
+            ("POST", "/api/chat"),
+        }
+        if not is_new or not issues_cookie:
             await self.app(scope, receive, send)
             return
 

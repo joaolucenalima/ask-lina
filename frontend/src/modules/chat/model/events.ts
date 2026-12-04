@@ -14,8 +14,8 @@ type AnswerResult = {
   referenceDate: string;
   /** Set on every escalation. */
   ticketId?: string;
-  traceId: string;
-  latencyMs: number;
+  traceId?: string;
+  latencyMs?: number;
   cacheHit: boolean;
 };
 

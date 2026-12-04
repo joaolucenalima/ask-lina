@@ -166,7 +166,7 @@ function RecentsSection({
       ) : recentsState === "error" ? (
         <div className="flex flex-col items-start gap-1 px-3">
           <p role="alert" className="text-small text-error">
-            Não consegui carregar suas conversas.
+            Não foi possível carregar suas conversas.
           </p>
           <Button variant="text" size="s" onClick={onRetryRecents} className="-ml-3">
             Tentar de novo

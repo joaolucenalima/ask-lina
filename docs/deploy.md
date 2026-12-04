@@ -96,3 +96,13 @@ docker save lina-api:latest | gzip | ssh usuario@servidor 'gunzip | docker load'
 ```
 
 No servidor, copie também o `docker-compose.yml` e o `backend/.env`, e suba com `docker compose --profile server up -d` (sem `--build`).
+
+
+## Frontend na Vercel
+
+Use `frontend` como diretório raiz do projeto Vercel e mantenha
+`VITE_API_URL` com a origem HTTPS do backend. O rewrite em
+`frontend/vercel.ts` encaminha `/api/*` pela origem do frontend.
+Mantenha `LINA_API_OWNER_COOKIE_SECURE=true` no backend publicado.
+Confira no preview dois envios na mesma conversa, o streaming e a
+reabertura pelo menu Recentes após recarregar.

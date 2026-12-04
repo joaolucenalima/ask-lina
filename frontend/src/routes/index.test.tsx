@@ -1,5 +1,5 @@
 import { RouterProvider, createMemoryHistory, createRouter } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getTodayIsoDate } from "@/shared/lib/date";
@@ -21,12 +21,14 @@ beforeEach(() => {
   // The conversation talks to the API: keep every request pending.
   vi.stubGlobal(
     "fetch",
-    vi.fn(() =>
-      Promise.resolve(
-        new Response(new ReadableStream<Uint8Array>(), {
-          headers: { "Content-Type": "text/event-stream" },
-        }),
-      ),
+    vi.fn((url: string) =>
+      url === "/api/sessions"
+        ? Promise.resolve(jsonResponse({ sessions: [] }))
+        : Promise.resolve(
+            new Response(new ReadableStream<Uint8Array>(), {
+              headers: { "Content-Type": "text/event-stream" },
+            }),
+          ),
     ),
   );
 });
@@ -106,6 +108,7 @@ describe("home route reference date", () => {
 
     it("opens from a citation with the cited version and date, highlights the item, and closes", async () => {
       const fetchMock = vi.fn((url: string) => {
+        if (url === "/api/sessions") return Promise.resolve(jsonResponse({ sessions: [] }));
         if (url === "/api/chat") {
           return Promise.resolve(sseResponse([frame("final", finalPayload())]));
         }
@@ -146,6 +149,7 @@ describe("home route reference date", () => {
       vi.stubGlobal(
         "fetch",
         vi.fn((url: string) => {
+          if (url === "/api/sessions") return Promise.resolve(jsonResponse({ sessions: [] }));
           if (url === "/api/chat") {
             return Promise.resolve(sseResponse([frame("final", finalPayload())]));
           }
@@ -167,5 +171,108 @@ describe("home route reference date", () => {
         "Cinco dias úteis",
       );
     });
+  });
+});
+
+describe("conversation history", () => {
+  it("cancels a pending restoration when starting a new conversation", async () => {
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url === "/api/sessions") return Promise.resolve(jsonResponse({ sessions: [] }));
+        signal = init?.signal;
+        return new Promise<Response>(() => {});
+      }),
+    );
+    await renderAt("/?session=old");
+
+    await waitFor(() => expect(signal?.aborted).toBe(false));
+    await userEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    await screen.findByRole("heading", { name: "Olá, eu sou a Lina" });
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it("shows the error for an inaccessible session and lets the user start a new one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url === "/api/sessions"
+            ? jsonResponse({ sessions: [] })
+            : jsonResponse({ detail: "Conversa não encontrada." }, { status: 404 }),
+        ),
+      ),
+    );
+    await renderAt("/?session=expired");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Conversa não encontrada.");
+    expect(screen.queryByRole("textbox", { name: "Pergunta" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    expect(await screen.findByRole("textbox", { name: "Pergunta" })).toBeEnabled();
+  });
+
+  it("lists a new conversation, restores its citations and continues with its original id", async () => {
+    const posts: Array<{ session_id: string; question: string }> = [];
+    const payload = finalPayload();
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url === "/api/chat") {
+          posts.push(JSON.parse(String(init?.body)));
+          return Promise.resolve(sseResponse([frame("final", payload)]));
+        }
+        const first = posts[0];
+        if (url === "/api/sessions") {
+          return Promise.resolve(
+            jsonResponse({
+              sessions: first ? [{ session_id: first.session_id, title: first.question }] : [],
+            }),
+          );
+        }
+
+        if (!first) throw new Error("Expected a saved conversation");
+        expect(url).toBe(`/api/sessions/${first.session_id}/messages`);
+        return Promise.resolve(
+          jsonResponse({
+            session_id: first.session_id,
+            messages: [
+              {
+                created_at: "2026-10-28T12:00:00",
+                reference_date: "2026-10-28",
+                question: first.question,
+                action: payload.answer.action,
+                answer_text: payload.answer.answer,
+                answer: payload.answer,
+                trace_id: payload.trace_id,
+                cache_hit: false,
+              },
+            ],
+          }),
+        );
+      }),
+    );
+
+    const router = await renderAt("/?date=2026-10-28");
+    const composer = await screen.findByRole("textbox", { name: "Pergunta" });
+    await waitFor(() => expect(composer).toBeEnabled());
+    await userEvent.type(composer, "Qual é o prazo?{Enter}");
+    await screen.findByRole("button", { name: "Qual é o prazo?" });
+    await waitFor(() => expect(router.state.location.search.session).toBe(posts[0]?.session_id));
+
+    await userEvent.click(screen.getByRole("button", { name: "Nova conversa" }));
+    await screen.findByRole("heading", { name: "Olá, eu sou a Lina" });
+    await userEvent.click(screen.getByRole("button", { name: "Qual é o prazo?" }));
+    await screen.findByRole("button", { name: /regulamento-v2\.md/ });
+    expect(screen.getByRole("log")).toHaveTextContent("Qual é o prazo?");
+    await userEvent.type(screen.getByRole("textbox", { name: "Pergunta" }), "E depois?{Enter}");
+    await waitFor(() =>
+      expect(posts[1]).toEqual({
+        session_id: posts[0]?.session_id,
+        question: "E depois?",
+        reference_date: "2026-10-28",
+      }),
+    );
   });
 });

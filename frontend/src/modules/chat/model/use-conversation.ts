@@ -24,9 +24,13 @@ type Conversation = {
  * from event handlers (never from an effect). One session id per conversation lives in memory;
  * "Nova conversa" starts a new one and aborts the stream in flight, as does unmounting.
  */
-function useConversation(): Conversation {
-  const [state, dispatch] = React.useReducer(conversationReducer, initialConversation);
-  const sessionId = React.useRef(crypto.randomUUID());
+function useConversation(
+  activeSession?: string,
+  entries: ConversationEntry[] = initialConversation.entries,
+  onFinal?: (session: string) => void,
+): Conversation {
+  const [state, dispatch] = React.useReducer(conversationReducer, { entries });
+  const sessionId = React.useRef(activeSession ?? crypto.randomUUID());
   const controller = React.useRef<AbortController | null>(null);
   const last = state.entries.at(-1);
 
@@ -39,21 +43,23 @@ function useConversation(): Conversation {
     const emit = (event: ChatEvent) => {
       if (!current.signal.aborted) dispatch({ type: "chat-event", id, event });
     };
+    const session = sessionId.current;
     let ended = false;
     try {
       for await (const event of streamChat(
-        { sessionId: sessionId.current, question, referenceDate },
+        { sessionId: session, question, referenceDate },
         current.signal,
       )) {
         ended ||= event.type === "final" || event.type === "failed";
         emit(event);
+        if (event.type === "final" && !current.signal.aborted) onFinal?.(session);
         if (ended) break;
       }
       if (!ended) emit({ type: "failed", reason: "interrupted" });
     } catch (error) {
       emit({ type: "failed", reason: "network", message: describeChatError(error) });
     }
-  }, []);
+  }, [onFinal]);
 
   const send = React.useCallback(
     (text: string, referenceDate: string) => {

@@ -7,7 +7,7 @@ import {
   errorEventSchema,
   finalEventSchema,
   statusEventSchema,
-  type FinalEventDto,
+  type LinaAnswerDto,
 } from "./schemas";
 
 type ChatRequest = { sessionId: string; question: string; referenceDate: string };
@@ -24,7 +24,12 @@ const actions = {
 } as const satisfies Record<string, AnswerAction>;
 
 /** DTO -> model: camelCase, `Citation` -> `Source`. */
-function toAnswerResult(dto: FinalEventDto): AnswerResult {
+function toAnswerResult(dto: {
+  answer: LinaAnswerDto;
+  trace_id?: string | null;
+  latency_ms?: number;
+  cache_hit: boolean;
+}): AnswerResult {
   const { answer } = dto;
   const sources: Source[] = answer.citations.map((citation) => ({
     id: citation.chunk_id,
@@ -41,7 +46,7 @@ function toAnswerResult(dto: FinalEventDto): AnswerResult {
     limitations: answer.limitations,
     referenceDate: answer.reference_date,
     ticketId: answer.ticket_id ?? undefined,
-    traceId: dto.trace_id,
+    traceId: dto.trace_id ?? undefined,
     latencyMs: dto.latency_ms,
     cacheHit: dto.cache_hit,
   };

@@ -4,6 +4,7 @@ import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 import { MotionProvider } from "@/app/providers/motion-provider";
 import { ThemeProvider } from "@/app/providers/theme-provider";
 
+import { HistoryProvider } from "@/modules/chat/model/history-provider";
 import "@/app/styles/index.css";
 
 export interface RouterAppContext {}
@@ -42,7 +43,9 @@ function RootComponent() {
         storageKey="lina-theme"
       >
         <MotionProvider>
-          <Outlet />
+          <HistoryProvider>
+            <Outlet />
+          </HistoryProvider>
         </MotionProvider>
       </ThemeProvider>
       <TanStackRouterDevtools position="bottom-left" />

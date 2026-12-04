@@ -1,10 +1,12 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { SidebarSimple } from "@phosphor-icons/react";
 import * as React from "react";
 import { ChatHeader } from "@/shared/ui/lina/chat-header";
 import { Sidebar, SidebarDrawer, type SidebarNavId } from "@/shared/ui/lina/sidebar";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
+
+import { useHistory } from "@/modules/chat/model/history-provider";
 
 type AppShellProps = {
   referenceDate: string;
@@ -13,6 +15,7 @@ type AppShellProps = {
   /** Conversation section: when given, the header date pill opens the date picker. */
   onReferenceDateChange?: (referenceDate: string) => void;
   /** Called by "Nova conversa" in the sidebar. */
+  activeSession?: string;
   onNewConversation?: () => void;
   /** Optional panel rendered beside the page column from the header to the bottom edge. */
   sideContent?: React.ReactNode;
@@ -28,6 +31,7 @@ function AppShell({
   section = "conversation",
   showDocumentsMenu = true,
   onReferenceDateChange,
+  activeSession,
   onNewConversation,
   sideContent,
   children,
@@ -42,11 +46,22 @@ function AppShell({
 
     return <button type="button" aria-disabled data-disabled="" />;
   };
+  const history = useHistory();
+  const navigate = useNavigate();
+  const openConversation = (session?: string) =>
+    void navigate({ to: "/", search: { date: referenceDate, session } });
   const nav = {
-    current: section,
+    current: activeSession ? null : section,
     renderNavLink,
-    recentsState: "empty",
-    onNewConversation,
+    recents: history.sessions.map(({ session_id, title }) => ({
+      id: session_id,
+      title,
+      selected: session_id === activeSession,
+    })),
+    recentsState: history.state,
+    onRetryRecents: history.retry,
+    onSelectRecent: openConversation,
+    onNewConversation: onNewConversation ?? (() => openConversation()),
   } as const;
 
   return (

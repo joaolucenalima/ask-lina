@@ -295,9 +295,10 @@ def _owned(memory: ConversationMemory, session_id: str, owner: str) -> None:
 
 @router.get("/api/sessions")
 def sessions(
-    request: Request, owner: Owner, limit: Annotated[int, Query(ge=1, le=200)] = 50
+    request: Request, response: Response, owner: Owner, limit: Annotated[int, Query(ge=1, le=200)] = 50
 ) -> SessionsResponse:
     """The caller's conversations (owner cookie), most recent activity first."""
+    response.headers["Cache-Control"] = "private, no-store"
     try:
         return SessionsResponse(sessions=_memory(request).sessions(owner, limit))
     except redis.RedisError:
@@ -306,9 +307,10 @@ def sessions(
 
 @router.get("/api/sessions/{session_id}/messages")
 def session_messages(
-    request: Request, session_id: SessionIdPath, owner: Owner
+    request: Request, response: Response, session_id: SessionIdPath, owner: Owner
 ) -> SessionMessagesResponse:
     """Every question and answer of one of the caller's conversations, oldest first."""
+    response.headers["Cache-Control"] = "private, no-store"
     memory = _memory(request)
     try:
         _owned(memory, session_id, owner)

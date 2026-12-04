@@ -36,6 +36,7 @@ function ChatConversation({
   selectedSourceId,
   onSelectSource,
   sourcePanelId,
+  bootstrapping = false,
 }: {
   conversation: Conversation;
   /** Current reference date (ISO); questions are sent with it. */
@@ -45,9 +46,12 @@ function ChatConversation({
   /** A source in an answer was clicked; the route opens the panel for that answer's date. */
   onSelectSource?: (source: SourceGroup, referenceDate: string) => void;
   sourcePanelId?: string;
+  bootstrapping?: boolean;
 }) {
   const { entries, waiting } = conversation;
-  const send = (text: string) => conversation.send(text, referenceDate);
+  const send = (text: string) => {
+    if (!bootstrapping) conversation.send(text, referenceDate);
+  };
   const started = entries.length > 0;
   const threadRef = React.useRef<HTMLDivElement>(null);
   const composerRef = React.useRef<HTMLDivElement>(null);
@@ -193,7 +197,7 @@ function ChatConversation({
           {/* Rises in with the welcome sequence; input stays usable while it fades. */}
           <motion.div ref={composerRef} initial={rise().initial} animate={composerRise}>
             <TextField
-              disabled={waiting}
+              disabled={waiting || bootstrapping}
               onSubmit={send}
               className="w-full"
               placeholder={waiting ? "Pergunta em andamento..." : undefined}
@@ -203,7 +207,7 @@ function ChatConversation({
       </motion.div>
 
       <AnimatePresence mode="popLayout" initial={presenceInitial}>
-        {started ? null : (
+        {started || bootstrapping ? null : (
           <WelcomeMotion key="suggestions">
             <WelcomeSuggestions onSelect={send} />
           </WelcomeMotion>
