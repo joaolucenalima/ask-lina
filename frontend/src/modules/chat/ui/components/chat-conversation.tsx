@@ -14,7 +14,7 @@ import { AnswerBlock } from "@/shared/ui/lina/answer-block";
 import { ConversationEvent } from "@/shared/ui/lina/conversation-event";
 import { QuestionBubble } from "@/shared/ui/lina/question-bubble";
 import { TextField } from "@/shared/ui/text-field";
-import type { Source } from "@/shared/ui/lina/source-types";
+import type { SourceGroup } from "@/shared/ui/lina/source-types";
 import { formatSentAt } from "../../model/conversation";
 import type { Conversation } from "../../model/use-conversation";
 import { WelcomeIntro, WelcomeSuggestions } from "./chat-welcome";
@@ -43,7 +43,7 @@ function ChatConversation({
   /** `id` of the source whose panel is open. */
   selectedSourceId?: string;
   /** A source in an answer was clicked; the route opens the panel for that answer's date. */
-  onSelectSource?: (source: Source, referenceDate: string) => void;
+  onSelectSource?: (source: SourceGroup, referenceDate: string) => void;
   sourcePanelId?: string;
 }) {
   const { entries, waiting } = conversation;
@@ -127,16 +127,31 @@ function ChatConversation({
                       incompleteMessage={
                         entry.answer.status === "incomplete" ? entry.answer.message : undefined
                       }
+                      pendingMessage={
+                        entry.answer.status === "pending" ? entry.answer.message : undefined
+                      }
                       onRetry={() => conversation.retry(entry.id)}
                       selectedSourceId={selectedSourceId}
                       onSelectSource={(id) => {
                         if (!("sources" in entry.answer)) return;
-                        const source = entry.answer.sources.find(
-                          (candidate) => candidate.id === id,
+                        const docId = id.slice(entry.id.length + 1);
+                        const group = entry.answer.sources.filter(
+                          (candidate) => candidate.docId === docId,
                         );
-                        if (source) onSelectSource?.(source, entry.answer.referenceDate);
+                        if (group.length > 0) {
+                          onSelectSource?.(
+                            {
+                              id,
+                              docId,
+                              fileName: group[0]!.fileName,
+                              sources: group,
+                            },
+                            entry.answer.referenceDate,
+                          );
+                        }
                       }}
                       sourcePanelId={sourcePanelId}
+                      sourceIdPrefix={entry.id}
                       answeredFor={
                         entry.question.referenceDate === referenceDate
                           ? undefined

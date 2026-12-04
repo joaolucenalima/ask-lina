@@ -65,7 +65,9 @@ function toChatEvent({ event, data }: SseMessage): ChatEvent | null {
   switch (event) {
     case "status": {
       const parsed = statusEventSchema.safeParse(json);
-      return parsed.success ? { type: "status", traceId: parsed.data.trace_id } : null;
+      return parsed.success
+        ? { type: "status", message: parsed.data.message, traceId: parsed.data.trace_id }
+        : null;
     }
     case "delta": {
       const parsed = deltaEventSchema.safeParse(json);

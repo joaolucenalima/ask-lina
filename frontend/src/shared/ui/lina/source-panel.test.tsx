@@ -34,6 +34,52 @@ describe("SourcePanel (docked)", () => {
     );
   });
 
+  it("highlights only a cited excerpt while preserving its surrounding item text", () => {
+    render(
+      <SourcePanel
+        variant="docked"
+        fileName="regulamento-v2.md"
+        items={[
+          {
+            number: "5.2",
+            title: "Prazo",
+            text: "O PRAZO   é de cinco dias úteis, contados do pedido.",
+            excerpt: "é de cinco dias úteis",
+          },
+        ]}
+        onClose={() => {}}
+      />,
+    );
+
+    const marked = screen.getByText("é de cinco dias úteis");
+    expect(marked.tagName).toBe("MARK");
+    expect(screen.getByText(/O PRAZO/)).toBeInTheDocument();
+    expect(screen.getByText(/, contados do pedido\./)).toBeInTheDocument();
+  });
+
+  it("marks each citation in an item and does not color the full item container", () => {
+    const { container } = render(
+      <SourcePanel
+        variant="docked"
+        fileName="x.md"
+        items={[
+          {
+            number: "1.1",
+            title: "Regra",
+            text: "O prazo é de cinco dias úteis e o pedido precisa ser registrado.",
+            excerpts: ["cinco dias úteis", "pedido precisa ser registrado"],
+          },
+        ]}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(container.querySelectorAll("mark")).toHaveLength(2);
+    expect(screen.getByRole("heading", { name: "1.1 Regra" }).closest("li")).not.toHaveClass(
+      "bg-source-highlight",
+    );
+  });
+
   it("closes with the button and with Esc", async () => {
     const onClose = vi.fn();
     render(<SourcePanel variant="docked" fileName="x.md" items={items} onClose={onClose} />);

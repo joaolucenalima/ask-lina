@@ -42,12 +42,12 @@ function ReferenceDatePicker({ value, onValueChange, className }: ReferenceDateP
       <Popover.Trigger
         aria-label={`Alterar a data de referência. Respostas válidas em ${date}`}
         className={cn(
-          "focus-ring inline-flex h-control-s shrink-0 cursor-pointer items-center gap-2 rounded-full border border-glass-stroke bg-surface px-4 text-small text-foreground transition-colors duration-(--duration-quick) ease-standard hover:border-divider data-popup-open:border-border",
+          "focus-ring inline-flex h-control-s max-w-full shrink-0 cursor-pointer items-center gap-2 rounded-full border border-glass-stroke bg-surface px-4 text-small text-foreground transition-colors duration-(--duration-quick) ease-standard hover:border-divider data-popup-open:border-border",
           className,
         )}
       >
         <Icon icon={CalendarBlank} size="s" className="text-muted-foreground" />
-        <span aria-hidden className="hidden text-muted-foreground md:inline">
+        <span aria-hidden className="hidden text-muted-foreground xl:inline">
           Respostas válidas em
         </span>
         <time dateTime={value} className="font-bold">

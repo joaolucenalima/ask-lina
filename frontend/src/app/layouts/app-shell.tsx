@@ -14,6 +14,8 @@ type AppShellProps = {
   onReferenceDateChange?: (referenceDate: string) => void;
   /** Called by "Nova conversa" in the sidebar. */
   onNewConversation?: () => void;
+  /** Optional panel rendered beside the page column from the header to the bottom edge. */
+  sideContent?: React.ReactNode;
   children: React.ReactNode;
 };
 
@@ -27,6 +29,7 @@ function AppShell({
   showDocumentsMenu = true,
   onReferenceDateChange,
   onNewConversation,
+  sideContent,
   children,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = React.useState(false);
@@ -62,42 +65,49 @@ function AppShell({
             : "flex min-w-0 flex-1 flex-col px-5 pt-7 md:px-0 md:pt-3 md:pr-8"
         }
       >
-        {section === "conversation" ? (
-          <ChatHeader
-            referenceDate={referenceDate}
-            onReferenceDateChange={onReferenceDateChange}
-            onOpenMenu={() => setDrawerOpen(true)}
-          />
-        ) : showDocumentsMenu ? (
-          <Button
-            variant="icon"
-            aria-label="Abrir menu"
-            onClick={() => setDrawerOpen(true)}
-            className="fixed top-7 left-5 z-10 border-glass-stroke bg-surface shadow-bubble hover:bg-surface md:hidden"
-          >
-            <Icon icon={SidebarSimple} size="m" />
-          </Button>
-        ) : null}
-        <main
-          data-scroll-restoration-id={
-            section === "documents"
-              ? showDocumentsMenu
-                ? "documents-list"
-                : "documents-reading"
-              : undefined
-          }
-          className={
-            section === "documents"
-              ? `flex min-h-0 flex-1 flex-col items-center overflow-y-auto pb-6 ${showDocumentsMenu ? "pt-16 md:pt-0" : ""}`
-              : "flex min-h-0 flex-1 flex-col items-center px-3 pt-5 pb-6 md:px-0 md:pt-0"
-          }
+        <div
+          className={`mx-auto flex min-h-0 min-w-0 w-full flex-1 justify-center ${section === "conversation" ? "max-w-220 gap-6" : ""}`}
         >
-          {section === "documents" ? (
-            <div className="w-full max-w-[704px]">{children}</div>
-          ) : (
-            children
-          )}
-        </main>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {section === "conversation" ? (
+              <ChatHeader
+                referenceDate={referenceDate}
+                onReferenceDateChange={onReferenceDateChange}
+                onOpenMenu={() => setDrawerOpen(true)}
+              />
+            ) : showDocumentsMenu ? (
+              <Button
+                variant="icon"
+                aria-label="Abrir menu"
+                onClick={() => setDrawerOpen(true)}
+                className="fixed top-7 left-5 z-10 border-glass-stroke bg-surface shadow-bubble hover:bg-surface md:hidden"
+              >
+                <Icon icon={SidebarSimple} size="m" />
+              </Button>
+            ) : null}
+            <main
+              data-scroll-restoration-id={
+                section === "documents"
+                  ? showDocumentsMenu
+                    ? "documents-list"
+                    : "documents-reading"
+                  : undefined
+              }
+              className={
+                section === "documents"
+                  ? `flex min-h-0 flex-1 flex-col items-center overflow-y-auto pb-6 ${showDocumentsMenu ? "pt-16 md:pt-0" : ""}`
+                  : "flex min-h-0 flex-1 flex-col items-center px-3 pt-5 pb-6 md:px-0 md:pt-0"
+              }
+            >
+              {section === "documents" ? (
+                <div className="w-full max-w-[704px]">{children}</div>
+              ) : (
+                children
+              )}
+            </main>
+          </div>
+          {sideContent}
+        </div>
       </div>
     </div>
   );

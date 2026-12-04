@@ -154,6 +154,7 @@ describe("ChatConversation", () => {
 
       const draft = await screen.findByText(/O prazo é rascunho/);
       expect(draft.closest("[data-slot=answer-block]")).toHaveAttribute("data-status", "draft");
+      expect(document.querySelector("[data-slot='typing-indicator']")).toBeNull();
       expect(composer()).toBeDisabled();
 
       release();
@@ -164,6 +165,39 @@ describe("ChatConversation", () => {
       expect(screen.queryByText(/Limites da informação/i)).toBeNull();
       await waitFor(() => expect(composer()).toBeEnabled());
       expect(composer()).toHaveFocus();
+    });
+
+    it("shows backend progress while waiting for the first answer text", async () => {
+      const encoder = new TextEncoder();
+      fetchMock.mockResolvedValueOnce(
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                encoder.encode(
+                  frame("status", {
+                    stage: "started",
+                    message: "Começando…",
+                    trace_id: "trace-1",
+                  }) +
+                    frame("status", {
+                      stage: "searching",
+                      message: "Buscando no regulamento…",
+                    }),
+                ),
+              );
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        ),
+      );
+      render(<Harness />);
+      await userEvent.type(composer(), "Qual o prazo?{Enter}");
+      const progress = await screen.findByText("Buscando no regulamento…");
+      expect(progress).toHaveAttribute("role", "status");
+      expect(screen.getByText("Buscando no regulamento…").parentElement).toContainElement(
+        document.querySelector("[data-slot='typing-indicator']"),
+      );
     });
 
     it("shows the ticket pill when the answer is an escalation", async () => {

@@ -120,13 +120,15 @@ describe("home route reference date", () => {
       await userEvent.click(await screen.findByRole("button", { name: /regulamento-v2\.md/ }));
 
       const panel = await screen.findByRole("complementary", { name: "Fonte: regulamento-v2.md" });
-      expect(await within(panel).findByText("Cinco dias úteis.")).toBeInTheDocument();
+      expect(await within(panel).findByText("Cinco dias úteis")).toHaveTextContent(
+        "Cinco dias úteis",
+      );
       expect(
         within(panel).getByText(/Versão 2\.0 · vigente desde 01\/10\/2026/),
       ).toBeInTheDocument();
       expect(await within(panel).findByText("Texto do outro item.")).toBeInTheDocument();
       expect(panel.querySelector("[data-highlighted]")).toHaveTextContent("5.2 Prazo de resposta");
-      expect(router.state.location.search).toMatchObject({ source: "regulamento@2.0#5.2" });
+      expect(router.state.location.search.source).toMatch(/:regulamento$/);
       const documentUrls = fetchMock.mock.calls
         .map(([url]) => url)
         .filter((url) => url.startsWith("/api/documents"));
@@ -161,7 +163,9 @@ describe("home route reference date", () => {
       await userEvent.click(await screen.findByRole("button", { name: /regulamento-v2\.md/ }));
       const panel = await screen.findByRole("complementary", { name: /Fonte/ });
       await userEvent.click(await within(panel).findByRole("button", { name: "Tentar de novo" }));
-      expect(await within(panel).findByText("Cinco dias úteis.")).toBeInTheDocument();
+      expect(await within(panel).findByText("Cinco dias úteis")).toHaveTextContent(
+        "Cinco dias úteis",
+      );
     });
   });
 });

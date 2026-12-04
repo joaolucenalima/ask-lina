@@ -67,9 +67,12 @@ function apply(state: ConversationState, ...events: ChatEvent[]): ConversationSt
 const answerOf = (state: ConversationState) => state.entries[0]!.answer;
 
 describe("conversationReducer chat events", () => {
-  it("keeps the trace id from status while pending", () => {
-    expect(answerOf(apply(started(), { type: "status", traceId: "t1" }))).toEqual({
+  it("keeps progress and trace id from status while pending", () => {
+    expect(
+      answerOf(apply(started(), { type: "status", message: "Buscando…", traceId: "t1" })),
+    ).toEqual({
       status: "pending",
+      message: "Buscando…",
       traceId: "t1",
     });
   });

@@ -19,6 +19,8 @@ type AnswerBlockProps = Omit<React.ComponentProps<"article">, "children"> & {
   traceId?: string;
   /** Replaces "A resposta foi interrompida." in the `incomplete` state (e.g. a server error message). */
   incompleteMessage?: string;
+  /** Current backend progress while no answer text has arrived. */
+  pendingMessage?: string;
   /** Called by "Tentar de novo" in the `incomplete` state. */
   onRetry?: () => void;
   /** `id` of the source whose panel is open. */
@@ -26,6 +28,7 @@ type AnswerBlockProps = Omit<React.ComponentProps<"article">, "children"> & {
   onSelectSource?: (id: string) => void;
   /** `id` of the SourcePanel, forwarded to the source items as `aria-controls`. */
   sourcePanelId?: string;
+  sourceIdPrefix?: string;
 };
 
 const bubbleClasses =
@@ -47,10 +50,12 @@ function AnswerBlock({
   answeredFor,
   traceId,
   incompleteMessage,
+  pendingMessage,
   onRetry,
   selectedSourceId,
   onSelectSource,
   sourcePanelId,
+  sourceIdPrefix,
   ...props
 }: AnswerBlockProps) {
   if (status === "pending") {
@@ -58,14 +63,15 @@ function AnswerBlock({
       <article
         data-slot="answer-block"
         data-status="pending"
-        aria-busy
         className={cn("flex w-full max-w-(--width-reading) flex-col items-start gap-1", className)}
         {...props}
       >
         <div className={cn(bubbleClasses, "flex flex-col gap-1")}>
           <p className="text-small font-bold">Lina</p>
           <div className="flex items-center gap-2">
-            <span className="text-small text-muted-foreground italic">Lina está pensando</span>
+            <span role="status" className="text-small text-muted-foreground italic">
+              {pendingMessage ?? "Lina está pensando"}
+            </span>
             <TypingIndicator announce={false} className="pl-1.5" />
           </div>
         </div>
@@ -96,10 +102,7 @@ function AnswerBlock({
           {traceId ? <span className="text-muted-foreground">· trace {traceId}</span> : null}
         </p>
         {text || draft ? (
-          <p className="text-body whitespace-pre-wrap wrap-anywhere">
-            {text}
-            {draft ? <TypingIndicator className="ml-1 px-0 py-0 align-middle" /> : null}
-          </p>
+          <p className="text-body whitespace-pre-wrap wrap-anywhere">{text}</p>
         ) : null}
         {status === "incomplete" ? (
           <p className="flex flex-wrap items-center gap-1 text-small text-muted-foreground">
@@ -114,6 +117,7 @@ function AnswerBlock({
           selectedId={selectedSourceId}
           onSelect={onSelectSource}
           controlsId={sourcePanelId}
+          idPrefix={sourceIdPrefix}
         />
       </div>
       {time ? (

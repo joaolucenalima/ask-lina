@@ -6,7 +6,7 @@ import type { AnswerResult, ChatEvent } from "./events";
  * `escalated` carry the validated answer; `incomplete` when the stream failed.
  */
 type AnswerState =
-  | { status: "pending"; traceId?: string }
+  | { status: "pending"; message?: string; traceId?: string }
   | { status: "draft"; text: string; attempt: number; traceId?: string }
   | AnswerResult
   | { status: "incomplete"; message?: string; traceId?: string };
@@ -40,7 +40,13 @@ function reduceAnswer(answer: AnswerState, event: ChatEvent): AnswerState {
   const traceId = answer.traceId;
   switch (event.type) {
     case "status":
-      return { ...answer, traceId: event.traceId ?? traceId };
+      return answer.status === "pending"
+        ? {
+            ...answer,
+            message: event.message ?? answer.message,
+            traceId: event.traceId ?? traceId,
+          }
+        : { ...answer, traceId: event.traceId ?? traceId };
     case "delta": {
       if (answer.status === "draft") {
         if (event.attempt < answer.attempt) return answer;

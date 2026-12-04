@@ -30,18 +30,18 @@ describe("AnswerBlock", () => {
         status="sources-kept"
         text="Mantive as mesmas fontes."
         sources={sources}
-        selectedSourceId="a"
+        selectedSourceId="regulamento"
         onSelectSource={onSelectSource}
       />,
     );
     expect(screen.getByText("Fontes")).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Fontes" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "regulamento-v2.md" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "regulamento-v2.md, 1 referência" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-    await userEvent.click(screen.getByRole("button", { name: "taxas-v2.md" }));
-    expect(onSelectSource).toHaveBeenCalledWith("b");
+    await userEvent.click(screen.getByRole("button", { name: "taxas-v2.md, 1 referência" }));
+    expect(onSelectSource).toHaveBeenCalledWith("taxas");
   });
 
   it("escalated without sources shows no FONTES block", () => {
@@ -50,11 +50,11 @@ describe("AnswerBlock", () => {
     expect(screen.getByRole("article")).toHaveAttribute("data-status", "escalated");
   });
 
-  it("draft is a polite busy live region with typing dots", () => {
+  it("draft is a polite busy live region without typing dots once text arrives", () => {
     const { container } = render(<AnswerBlock status="draft" text="O prazo é" />);
     const live = container.querySelector("[aria-live='polite']");
     expect(live).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByText("A Lina está digitando")).toBeInTheDocument();
+    expect(container.querySelector("[data-slot='typing-indicator']")).toBeNull();
   });
 
   it("incomplete shows the fixed string and retries", async () => {

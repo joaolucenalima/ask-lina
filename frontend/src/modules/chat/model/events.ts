@@ -23,7 +23,7 @@ type FailureReason = "error" | "interrupted" | "invalid" | "network" | "http";
 
 /** What the stream reports to the reducer. */
 type ChatEvent =
-  | { type: "status"; traceId?: string }
+  | { type: "status"; message?: string; traceId?: string }
   | { type: "delta"; text: string; attempt: number }
   | { type: "final"; result: AnswerResult }
   | { type: "failed"; reason: FailureReason; message?: string };

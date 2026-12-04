@@ -1,34 +1,32 @@
 import * as React from "react";
 import type { SourcePanelState } from "@/shared/ui/lina/source-panel";
-import type { Source } from "@/shared/ui/lina/source-types";
-import { loadSourceDocument, type SourceDocument } from "../api/source-document";
+import type { SourceGroup } from "@/shared/ui/lina/source-types";
+import { loadSourceDocuments, type SourceDocument } from "../api/source-document";
 
 type SourcePanelData = {
   /** The source being shown; `undefined` when nothing was opened. */
-  source?: Source;
+  source?: SourceGroup;
   state: SourcePanelState;
   document?: SourceDocument;
   /** Starts loading `source` for `referenceDate`. Call it from the click handler. */
-  open: (source: Source, referenceDate: string) => void;
+  open: (source: SourceGroup, referenceDate: string) => void;
   retry: () => void;
   close: () => void;
 };
 
 /**
- * Data for the SourcePanel: the cited item of the cited version (the date only says whether that
- * version is in force) plus the other items of the document. Loading starts from `open` (an
- * event handler); a newer `open` or `close` aborts the one in flight.
+ * Loads all cited versions, then keeps only the cited excerpts for the source panel.
  */
 function useSourcePanel(): SourcePanelData {
-  const [source, setSource] = React.useState<Source>();
+  const [source, setSource] = React.useState<SourceGroup>();
   const [state, setState] = React.useState<SourcePanelState>("loading");
   const [document, setDocument] = React.useState<SourceDocument>();
   const controller = React.useRef<AbortController | null>(null);
-  const last = React.useRef<{ source: Source; referenceDate: string } | null>(null);
+  const last = React.useRef<{ source: SourceGroup; referenceDate: string } | null>(null);
 
   React.useEffect(() => () => controller.current?.abort(), []);
 
-  const open = React.useCallback((next: Source, referenceDate: string) => {
+  const open = React.useCallback((next: SourceGroup, referenceDate: string) => {
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
@@ -36,7 +34,18 @@ function useSourcePanel(): SourcePanelData {
     setSource(next);
     setState("loading");
     setDocument(undefined);
-    loadSourceDocument(next, referenceDate, current.signal)
+    loadSourceDocuments(
+      next.sources.map((source) => ({
+        id: source.id,
+        docId: source.docId,
+        version: source.version,
+        item: source.item,
+        fileName: source.fileName,
+        excerpt: source.excerpt ?? "",
+      })),
+      referenceDate,
+      current.signal,
+    )
       .then((loaded) => {
         if (current.signal.aborted) return;
         setDocument(loaded);

@@ -19,7 +19,7 @@ type ChatHeaderProps = Omit<React.ComponentProps<"header">, "children"> & {
 };
 
 const pillClasses =
-  "inline-flex h-control-s shrink-0 items-center gap-2 rounded-full border border-glass-stroke bg-surface px-4 text-small text-foreground";
+  "inline-flex h-control-s max-w-full shrink-0 items-center gap-2 rounded-full border border-glass-stroke bg-surface px-4 text-small text-foreground";
 
 /**
  * Conversation header, 64px high. One responsive layout switched at the `md` breakpoint
@@ -38,7 +38,9 @@ function ChatHeader({
   const pillContent = (
     <>
       <Icon icon={CalendarBlank} size="s" className="text-muted-foreground" />
-      <span className="sr-only md:not-sr-only md:text-muted-foreground">Respostas válidas em</span>
+      <span className="sr-only xl:not-sr-only xl:text-muted-foreground">
+        Respostas válidas em
+      </span>
       <time dateTime={referenceDate} className="font-bold">
         {date}
       </time>
@@ -50,13 +52,13 @@ function ChatHeader({
       data-slot="chat-header"
       data-scrolled={scrolled ? "" : undefined}
       className={cn(
-        "flex h-(--header-height) items-center justify-between gap-3 px-3 py-2 transition-[background-color,box-shadow] duration-(--duration-quick) ease-standard md:px-4",
+        "flex min-h-(--header-height) flex-wrap items-center justify-between gap-3 px-3 py-2 transition-[background-color,box-shadow] duration-(--duration-quick) ease-standard md:px-4",
         scrolled ? "bg-surface shadow-bubble" : "bg-transparent",
         className,
       )}
       {...props}
     >
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-[1_1_8rem] items-center gap-3 md:flex-[1_1_12rem]">
         <Button
           variant="icon"
           aria-label="Abrir menu"

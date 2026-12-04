@@ -31,8 +31,8 @@ type SourcePanelProps = {
   onRetry?: () => void;
   /**
    * `docked` renders an `<aside>` (360px) beside the conversation, non-modal. `sheet` renders a
-   * modal bottom sheet. `auto` (default) picks `docked` from the `md` breakpoint (min-width
-   * 768px) and `sheet` below it, following `matchMedia`.
+   * modal bottom sheet. `auto` (default) picks `docked` from the 1024px breakpoint and `sheet`
+   * below it, following `matchMedia`.
    */
   variant?: SourcePanelVariant;
   /** Set on the root element so source items can point to it with `aria-controls`. */
@@ -40,7 +40,7 @@ type SourcePanelProps = {
   className?: string;
 };
 
-const MD_QUERY = "(min-width: 768px)";
+const MD_QUERY = "(min-width: 1024px)";
 
 function subscribe(onChange: () => void) {
   const mql = window.matchMedia(MD_QUERY);
@@ -57,12 +57,113 @@ function useIsDesktop() {
   );
 }
 
+function normalizeCitationText(value: string): { text: string; starts: number[]; ends: number[] } {
+  let text = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const clusters = value.matchAll(/\P{M}\p{M}*/gu);
+
+  for (const match of clusters) {
+    const character = match[0];
+    const start = match.index;
+    const end = start + character.length;
+    let normalized = character
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[“”]/g, '"')
+      .replace(/’/g, "'");
+
+    if (/\s/u.test(normalized)) normalized = " ";
+    for (const normalizedCharacter of normalized) {
+      if (normalizedCharacter === " " && text.endsWith(" ")) {
+        ends[ends.length - 1] = end;
+        continue;
+      }
+      text += normalizedCharacter;
+      for (let index = 0; index < normalizedCharacter.length; index += 1) {
+        starts.push(start);
+        ends.push(end);
+      }
+    }
+  }
+
+  while (text.startsWith(" ")) {
+    text = text.slice(1);
+    starts.shift();
+    ends.shift();
+  }
+  while (text.endsWith(" ")) {
+    text = text.slice(0, -1);
+    starts.pop();
+    ends.pop();
+  }
+
+  return { text, starts, ends };
+}
+
+function excerptRange(text: string, excerpt: string, fromIndex = 0): [number, number] | undefined {
+  if (!excerpt) return undefined;
+
+  const exactStart = text.indexOf(excerpt, fromIndex);
+  if (exactStart >= 0) return [exactStart, exactStart + excerpt.length];
+
+  const normalizedText = normalizeCitationText(text);
+  const normalizedExcerpt = normalizeCitationText(excerpt).text.replace(
+    /^[ .;:,"']+|[ .;:,"']+$/g,
+    "",
+  );
+  if (!normalizedExcerpt) return undefined;
+
+  const normalizedStart = normalizedText.starts.findIndex((start) => start >= fromIndex);
+  const startAt = normalizedText.text.indexOf(normalizedExcerpt, Math.max(0, normalizedStart));
+  if (startAt < 0) return undefined;
+
+  const endAt = startAt + normalizedExcerpt.length - 1;
+  const originalStart = normalizedText.starts[startAt];
+  const originalEnd = normalizedText.ends[endAt];
+  if (originalStart === undefined || originalEnd === undefined) return undefined;
+
+  return [originalStart, originalEnd];
+}
+
+function HighlightedExcerpt({ text, excerpts = [] }: { text: string; excerpts?: string[] }) {
+  const ranges = excerpts
+    .map((excerpt) => excerptRange(text, excerpt))
+    .filter((range): range is [number, number] => Boolean(range))
+    .sort(([left], [right]) => left - right)
+    .reduce<[number, number][]>((merged, range) => {
+      const last = merged.at(-1);
+      if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1]);
+      else merged.push([...range]);
+      return merged;
+    }, []);
+  if (ranges.length === 0) return <>{text}</>;
+
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  for (const [start, end] of ranges) {
+    parts.push(text.slice(cursor, start));
+    parts.push(
+      <mark key={start} className="rounded-xs bg-source-highlight px-0.5">
+        {text.slice(start, end)}
+      </mark>,
+    );
+    cursor = end;
+  }
+  parts.push(text.slice(cursor));
+
+  return <>{parts}</>;
+}
+
 function PanelBody({
   state,
   items,
   highlightedItem,
   onRetry,
-}: Pick<SourcePanelProps, "state" | "items" | "highlightedItem" | "onRetry">) {
+  showVersions,
+}: Pick<SourcePanelProps, "state" | "items" | "highlightedItem" | "onRetry"> & {
+  showVersions: boolean;
+}) {
   const highlightRef = React.useRef<HTMLElement | null>(null);
 
   React.useEffect(() => {
@@ -94,16 +195,22 @@ function PanelBody({
             const highlighted = item.number === highlightedItem;
             return (
               <li
-                key={item.number}
+                key={item.id ?? `${item.version ?? ""}:${item.number}`}
                 ref={highlighted ? (node) => void (highlightRef.current = node) : undefined}
                 data-highlighted={highlighted || undefined}
                 aria-current={highlighted ? "true" : undefined}
-                className={cn("rounded-small p-2", highlighted && "bg-source-highlight")}
+                className="rounded-small p-2"
               >
                 <h3 className="text-small font-bold">
+                  {showVersions && item.version ? `Versão ${item.version} · ` : ""}
                   {item.number} {item.title}
                 </h3>
-                <p className="text-small whitespace-pre-line">{item.text}</p>
+                <p className="text-small whitespace-pre-line">
+                  <HighlightedExcerpt
+                    text={item.text}
+                    excerpts={item.excerpts ?? (item.excerpt ? [item.excerpt] : [])}
+                  />
+                </p>
               </li>
             );
           })}
@@ -140,6 +247,7 @@ function SourcePanel({
   const isDesktop = useIsDesktop();
   const mode = variant === "auto" ? (isDesktop ? "docked" : "sheet") : variant;
   const headingRef = React.useRef<HTMLHeadingElement>(null);
+  const hasMultipleVersions = new Set((items ?? []).map((item) => item.version)).size > 1;
 
   const subtitle =
     versionLabel ??
@@ -170,7 +278,13 @@ function SourcePanel({
     </div>
   );
   const body = (
-    <PanelBody state={state} items={items} highlightedItem={highlightedItem} onRetry={onRetry} />
+    <PanelBody
+      state={state}
+      items={items}
+      highlightedItem={highlightedItem}
+      onRetry={onRetry}
+      showVersions={hasMultipleVersions}
+    />
   );
 
   if (mode === "sheet") {

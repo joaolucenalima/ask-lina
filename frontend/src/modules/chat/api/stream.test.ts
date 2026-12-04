@@ -11,6 +11,7 @@ describe("toChatEvent", () => {
       toChatEvent(message("status", { stage: "started", message: "x", trace_id: "t" })),
     ).toEqual({
       type: "status",
+      message: "x",
       traceId: "t",
     });
     expect(toChatEvent(message("delta", { text: "oi", attempt: 1 }))).toEqual({

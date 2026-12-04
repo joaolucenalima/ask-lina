@@ -48,37 +48,35 @@ function HomeComponent() {
         panel.close();
         void navigate({ search: (prev) => ({ ...prev, source: undefined }), replace: true });
       }}
+      sideContent={panelOpen && panel.source ? (
+        <SourcePanel
+          id={SOURCE_PANEL_ID}
+          state={panel.state}
+          fileName={panel.source.fileName}
+          version={panel.document?.version ?? panel.source.sources[0]?.version}
+          effectiveFrom={panel.document?.effectiveFrom}
+          items={panel.document?.items}
+          highlightedItem={panel.source.sources[0]?.item}
+          onClose={closePanel}
+          onRetry={panel.retry}
+          className="shrink-0 lg:self-stretch lg:h-full lg:max-h-full"
+        />
+      ) : null}
     >
-      <div className="flex min-h-0 w-full flex-1 justify-center gap-6">
-        <div className="flex min-h-0 min-w-0 flex-1 justify-center">
-          <ChatConversation
-            conversation={conversation}
-            referenceDate={referenceDate}
-            selectedSourceId={panelOpen ? source : undefined}
-            sourcePanelId={SOURCE_PANEL_ID}
-            onSelectSource={(selected, answerDate) => {
-              panel.open(selected, answerDate);
-              void navigate({
-                search: (prev) => ({ ...prev, source: selected.id }),
-                replace: true,
-              });
-            }}
-          />
-        </div>
-        {panelOpen && panel.source ? (
-          <SourcePanel
-            id={SOURCE_PANEL_ID}
-            state={panel.state}
-            fileName={panel.source.fileName}
-            version={panel.document?.version ?? panel.source.version}
-            effectiveFrom={panel.document?.effectiveFrom}
-            items={panel.document?.items}
-            highlightedItem={panel.source.item}
-            onClose={closePanel}
-            onRetry={panel.retry}
-            className="shrink-0 self-start"
-          />
-        ) : null}
+      <div className="flex min-h-0 w-full max-w-220 flex-1 justify-center">
+        <ChatConversation
+          conversation={conversation}
+          referenceDate={referenceDate}
+          selectedSourceId={panelOpen ? source : undefined}
+          sourcePanelId={SOURCE_PANEL_ID}
+          onSelectSource={(selected, answerDate) => {
+            panel.open(selected, answerDate);
+            void navigate({
+              search: (prev) => ({ ...prev, source: selected.id }),
+              replace: true,
+            });
+          }}
+        />
       </div>
     </AppShell>
   );
