@@ -14,11 +14,11 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
   head: () => ({
     meta: [
       {
-        title: "Lina",
+        title: "Ask Lina",
       },
       {
         name: "description",
-        content: "Assistente de compliance — ambiente fictício",
+        content: "Chatbot assistente de compliance",
       },
     ],
   }),
