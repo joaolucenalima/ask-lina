@@ -17,9 +17,11 @@ from app.api.rate_limit import RateLimiter
 from app.api.schemas import (
     AgentStatus,
     ChatRequest,
+    DocumentItemResponse,
     DocumentsResponse,
     EscalationsResponse,
     HealthResponse,
+    ItemHeading,
 )
 from app.api.sse import chat_events
 from app.config import Settings
@@ -28,6 +30,8 @@ from app.observability.tracing import TraceEvent, TraceStore
 router = APIRouter()
 
 TraceId = Annotated[str, Path(pattern=r"^[0-9a-f]{12}$", description="trace_id (12 hex)")]
+DocId = Annotated[str, Path(pattern=r"^[a-z0-9_-]{1,40}$", description="doc_id, ex.: regulamento")]
+ItemNumber = Annotated[str, Path(pattern=r"^\d+\.\d+$", description="item no formato N.N, ex.: 5.2")]
 
 UNAVAILABLE = {
     "no_api_key": "A Lina não está disponível: configure ANTHROPIC_API_KEY em backend/.env.",
@@ -131,6 +135,57 @@ def documents(
         reference_date=reference_date,
         corpus_version=agent.index.corpus_version,
         documents=agent.index.list_effective_documents(reference_date),
+    )
+
+
+@router.get("/api/documents/{doc_id}/items/{item}")
+def document_item(
+    request: Request,
+    doc_id: DocId,
+    item: ItemNumber,
+    reference_date: Annotated[date, Query(description="Data de referência (AAAA-MM-DD).")],
+    version: Annotated[
+        str | None,
+        Query(pattern=r"^\d+\.\d+$", description="Versão exata (ex.: a da citação); "
+              "sem ela, a versão vigente na data."),
+    ] = None,
+) -> DocumentItemResponse:
+    """Full text of one item, for the side panel opened from a citation. With `version` it
+    returns exactly that version (its `status` on the date says whether it is in force);
+    without it, the version in force on `reference_date`."""
+    agent = ready_agent(request)
+    index = agent.index
+    if index is None:
+        raise HTTPException(status_code=503, detail="A base de documentos está indisponível.")
+    passage = (
+        index.get_item_version(doc_id, version, item, reference_date) if version
+        else index.get_item(doc_id, item, reference_date)
+    )
+    if passage is None:
+        detail = (
+            f"Item {item} não encontrado em {doc_id} v{version}." if version
+            else f"Item {item} de {doc_id} não tem versão vigente em {reference_date.isoformat()}."
+        )
+        raise HTTPException(status_code=404, detail=detail)
+    document = index.get_document(passage.doc_id, passage.version)
+    return DocumentItemResponse(
+        reference_date=reference_date,
+        chunk_id=passage.chunk_id,
+        doc_id=passage.doc_id,
+        doc_title=passage.doc_title,
+        version=passage.version,
+        item=passage.item,
+        title=passage.title,
+        text=passage.text,
+        status=passage.status,
+        is_effective=passage.is_effective,
+        effective_from=passage.effective_from,
+        effective_until=passage.effective_until,
+        superseded_by=passage.superseded_by,
+        document_items=[
+            ItemHeading(item=entry.number, title=entry.title)
+            for entry in (document.items if document else [])
+        ],
     )
 
 

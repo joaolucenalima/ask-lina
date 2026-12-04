@@ -48,5 +48,30 @@ class DocumentsResponse(BaseModel):
     documents: list[DocumentSummary]
 
 
+class ItemHeading(BaseModel):
+    item: str
+    title: str
+
+
+class DocumentItemResponse(BaseModel):
+    """One item of one document version, to show next to a citation."""
+
+    reference_date: date
+    chunk_id: str
+    doc_id: str
+    doc_title: str
+    version: str
+    item: str
+    title: str
+    text: str
+    status: Literal["effective", "superseded", "future"]
+    is_effective: bool
+    effective_from: date
+    effective_until: date | None
+    superseded_by: str | None
+    # Every item of the same document version, in order, so the panel can show the context.
+    document_items: list[ItemHeading]
+
+
 class EscalationsResponse(BaseModel):
     tickets: list[Ticket]

@@ -346,3 +346,63 @@ def test_progress_without_listener_is_silent() -> None:
     progress.status("started", "x")
     progress.text('{"answer": "oi"}')
     assert not progress.enabled
+
+
+# --- one item for the citation side panel ---------------------------------------------------
+
+
+def item(client: TestClient, path: str, **params: str) -> Any:
+    return client.get(f"/api/documents/{path}", params={"reference_date": TODAY, **params})
+
+
+def test_item_in_force_on_the_date(index: CorpusIndex, settings: Settings) -> None:
+    client, _ = make_client(index, settings, [])
+
+    body = item(client, "regulamento/items/5.2").json()
+
+    assert body["chunk_id"] == "regulamento@2.0#5.2"
+    assert body["version"] == "2.0" and body["status"] == "effective" and body["is_effective"]
+    assert "cinco dias úteis" in body["text"]
+    assert body["title"] and body["doc_title"]
+    headings = [entry["item"] for entry in body["document_items"]]
+    assert len(headings) == 19 and "5.2" in headings and headings[0] == "1.1"
+
+
+def test_item_of_the_cited_version_even_if_superseded(
+    index: CorpusIndex, settings: Settings
+) -> None:
+    client, _ = make_client(index, settings, [])
+
+    body = item(client, "regulamento/items/5.2", version="1.0").json()
+
+    assert body["chunk_id"] == "regulamento@1.0#5.2"
+    assert body["status"] == "superseded" and not body["is_effective"]
+    assert body["superseded_by"]
+    assert len(body["document_items"]) == 17
+
+
+@pytest.mark.parametrize(
+    ("path", "params", "status"),
+    [
+        ("regulamento/items/9.9", {}, 404),            # no such item
+        ("regulamento/items/4.5", {"reference_date": "2026-09-15"}, 404),  # only in v2
+        ("regulamento/items/5.2", {"version": "9.0"}, 404),
+        ("regulamento/items/5", {}, 422),             # not N.N
+        ("Regulamento!/items/5.2", {}, 422),
+        ("regulamento/items/5.2", {"version": "v2"}, 422),
+    ],
+)
+def test_item_lookup_errors(
+    index: CorpusIndex, settings: Settings, path: str, params: dict[str, str], status: int
+) -> None:
+    client, _ = make_client(index, settings, [])
+
+    assert item(client, path, **params).status_code == status
+
+
+def test_item_requires_reference_date_and_index(index: CorpusIndex, settings: Settings) -> None:
+    client, _ = make_client(index, settings, [])
+    assert client.get("/api/documents/regulamento/items/5.2").status_code == 422
+
+    degraded, _ = make_client(None, settings, [], index_error="sem índice")
+    assert item(degraded, "regulamento/items/5.2").status_code == 503

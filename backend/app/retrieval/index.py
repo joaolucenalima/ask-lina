@@ -70,6 +70,19 @@ class CorpusIndex:
                 return RetrievedPassage.from_chunk(chunk, reference_date)
         return None
 
+    def get_item_version(
+        self, doc_id: str, version: str, item: str, reference_date: date
+    ) -> RetrievedPassage | None:
+        """Exactly this version of the item, whatever its status on the date (for display:
+        the status says whether it is in force). None if it does not exist."""
+        chunk = self._by_key.get((doc_id, version, item))
+        return RetrievedPassage.from_chunk(chunk, reference_date) if chunk else None
+
+    def get_document(self, doc_id: str, version: str) -> Document | None:
+        return next(
+            (d for d in self.documents if (d.doc_id, d.version) == (doc_id, version)), None
+        )
+
     def list_effective_documents(self, reference_date: date) -> list[DocumentSummary]:
         return [
             DocumentSummary(
