@@ -29,9 +29,9 @@ function Card({ className, interactive = false, selected = false, render, ...pro
       type: interactive && !render ? "button" : undefined,
       ...props,
       className: cn(
-        "group/card flex w-full flex-col gap-2 rounded-medium border border-glass-stroke bg-surface p-4 text-left text-small text-foreground shadow-bubble",
+        "group/card flex w-full flex-col gap-2 rounded-medium border border-glass-stroke bg-surface p-4 text-left text-small text-foreground",
         interactive &&
-          "focus-ring cursor-pointer transition-colors duration-(--duration-quick) ease-standard hover:border-divider active:border-divider active:shadow-[inset_0_0_0_1px_var(--color-divider),var(--shadow-bubble)]",
+          "focus-ring cursor-pointer transition-colors duration-(--duration-quick) ease-standard hover:border-divider active:border-divider active:inset-ring-1 active:inset-ring-divider",
         selected &&
           "border-primary bg-[image:linear-gradient(var(--color-tint-selected),var(--color-tint-selected))] hover:border-primary active:border-primary",
         className,

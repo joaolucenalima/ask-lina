@@ -1,7 +1,5 @@
 import { FileText } from "@phosphor-icons/react";
-import { motion } from "motion/react";
 import { WavingLina } from "./waving-lina";
-import { ENTRANCE_STEP, pressProps, rise } from "@/shared/lib/motion";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Icon } from "@/shared/ui/icon";
@@ -11,11 +9,6 @@ const suggestions = [
   "Que documentos preciso para o cadastro?",
   "Como contesto uma cobrança duplicada?",
 ];
-
-/** Entrance timeline (s): greeting, intro, then the composer (in the parent), then suggestions. */
-const GREETING_DELAY = ENTRANCE_STEP;
-const INTRO_DELAY = ENTRANCE_STEP * 2;
-const SUGGESTIONS_DELAY = ENTRANCE_STEP * 4;
 
 function WelcomeIntro({
   className,
@@ -27,18 +20,12 @@ function WelcomeIntro({
   return (
     <div className={cn("flex w-full max-w-164 flex-col items-center", className)} {...props}>
       <WavingLina enabled={animateGreeting} />
-      <motion.h1
-        {...rise(GREETING_DELAY)}
-        className="mt-3 text-center text-[1.75rem] leading-tight font-bold text-foreground md:text-display"
-      >
+      <h1 className="mt-3 text-center text-[1.75rem] leading-tight font-bold text-foreground md:text-display">
         Olá, eu sou a Lina
-      </motion.h1>
-      <motion.p
-        {...rise(INTRO_DELAY)}
-        className="mt-2 text-center text-body text-muted-foreground md:text-[1.125rem]"
-      >
+      </h1>
+      <p className="mt-2 text-center text-body text-muted-foreground md:text-[1.125rem]">
         Posso ajudar com dúvidas sobre os documentos.
-      </motion.p>
+      </p>
     </div>
   );
 }
@@ -57,26 +44,20 @@ function WelcomeSuggestions({
         aria-labelledby="chat-suggestions-label"
         className="mt-8 flex flex-col items-center gap-2"
       >
-        <motion.h2
-          {...rise(SUGGESTIONS_DELAY, 8)}
+        <h2
           id="chat-suggestions-label"
           className="text-xs font-bold text-muted-foreground uppercase"
         >
           Exemplos de perguntas
-        </motion.h2>
+        </h2>
         <ul className="flex flex-wrap justify-center gap-2">
-          {suggestions.map((suggestion, index) => (
-            <motion.li
-              key={suggestion}
-              {...rise(SUGGESTIONS_DELAY + ENTRANCE_STEP * (index + 1), 8)}
-            >
-              <motion.div {...pressProps} className="inline-flex">
-                <Button variant="glass" size="s" onClick={() => onSelect(suggestion)}>
-                  <Icon icon={FileText} size="s" />
-                  {suggestion}
-                </Button>
-              </motion.div>
-            </motion.li>
+          {suggestions.map((suggestion) => (
+            <li key={suggestion}>
+              <Button variant="glass" size="s" onClick={() => onSelect(suggestion)}>
+                <Icon icon={FileText} size="s" />
+                {suggestion}
+              </Button>
+            </li>
           ))}
         </ul>
       </section>

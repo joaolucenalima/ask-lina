@@ -1,14 +1,13 @@
 import { CalendarDots, ClockCounterClockwise } from "@phosphor-icons/react";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
-import { useEffect, useState, type ReactElement } from "react";
+import type { ReactElement } from "react";
 import type { DocumentSummary } from "../../model/documents";
 import {
-  ENTRANCE_STEP,
-  fadeTransition,
+  quickTransition,
   riseWhen,
-  stagger,
   standardTransition,
   useEntrance,
+  useMotionAllowed,
 } from "@/shared/lib/motion";
 import { formatIsoDate } from "@/shared/ui/lina/source-types";
 import { Card, CardExcerpt, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -27,48 +26,43 @@ const fade = {
   initial: { opacity: 0 },
   animate: { opacity: 1 },
   exit: { opacity: 0 },
-  transition: fadeTransition,
+  transition: quickTransition,
 } as const;
 const layoutTransition = { layout: standardTransition } as const;
 
 function DocumentGroup({
   title,
-  start,
-  entering,
   documents,
+  motionAllowed,
   renderDocumentLink,
 }: {
   title: string;
-  /** Delay (s) of the heading in the entrance sequence; cards follow it. */
-  start: number;
-  entering: boolean;
   documents: DocumentSummary[];
+  motionAllowed: boolean;
   renderDocumentLink: DocumentsListProps["renderDocumentLink"];
 }) {
+  const layout = motionAllowed ? "position" : false;
+  const statusAnimation = motionAllowed ? fade : { initial: false as const };
+
   return (
     <motion.section
-      layout="position"
+      layout={layout}
       transition={layoutTransition}
       aria-label={`${title}, ${documents.length} documentos`}
     >
-      <motion.h2
-        {...riseWhen(entering, start, 8)}
-        className="mb-3 text-caption font-semibold tracking-[0.6px] text-muted-foreground uppercase"
-      >
+      <h2 className="mb-3 text-caption font-semibold tracking-[0.6px] text-muted-foreground uppercase">
         {title} · {documents.length}
-      </motion.h2>
+      </h2>
       {documents.length > 0 ? (
         <ul className="flex flex-col gap-3">
-          {documents.map((document, index) => {
+          {documents.map((document) => {
             const { status } = document;
-            const cardRise = riseWhen(entering, stagger(index, { start: start + 0.04 }), 8);
             return (
               <motion.li
                 key={document.ref}
-                layoutId={document.ref}
-                layout="position"
-                {...cardRise}
-                transition={{ ...cardRise.transition, ...layoutTransition }}
+                layoutId={motionAllowed ? document.ref : undefined}
+                layout={layout}
+                transition={layoutTransition}
               >
                 <Card
                   interactive
@@ -81,13 +75,13 @@ function DocumentGroup({
                   <CardExcerpt className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <AnimatePresence initial={false} mode="popLayout">
                       {status === "future" ? (
-                        <motion.span key="future" {...fade}>
+                        <motion.span key="future" {...statusAnimation}>
                           <StatusPill tone="info" icon={CalendarDots}>
                             Futura
                           </StatusPill>
                         </motion.span>
                       ) : status === "superseded" ? (
-                        <motion.span key="superseded" {...fade}>
+                        <motion.span key="superseded" {...statusAnimation}>
                           <StatusPill tone="neutral" icon={ClockCounterClockwise}>
                             Substituída
                           </StatusPill>
@@ -114,10 +108,8 @@ function DocumentsList({
   referenceDate,
   renderDocumentLink,
 }: DocumentsListProps) {
-  // Entrance plays on mount only: cards that change group later must not rise again.
   const shouldEnter = useEntrance("documents-list");
-  const [entering, setEntering] = useState(shouldEnter);
-  useEffect(() => setEntering(false), []);
+  const motionAllowed = useMotionAllowed();
 
   return (
     <div className="w-full max-w-(--width-reading) text-foreground">
@@ -129,22 +121,20 @@ function DocumentsList({
         </p>
       </header>
       <LayoutGroup>
-        <div className="flex flex-col gap-8">
+        <motion.div {...riseWhen(shouldEnter && motionAllowed)} className="flex flex-col gap-8">
           <DocumentGroup
             title="Em vigor"
-            start={ENTRANCE_STEP * 1.25}
-            entering={entering}
             documents={effective}
+            motionAllowed={motionAllowed}
             renderDocumentLink={renderDocumentLink}
           />
           <DocumentGroup
             title="Outras versões"
-            start={ENTRANCE_STEP * 1.25 + 0.06}
-            entering={entering}
             documents={other}
+            motionAllowed={motionAllowed}
             renderDocumentLink={renderDocumentLink}
           />
-        </div>
+        </motion.div>
       </LayoutGroup>
     </div>
   );

@@ -1,7 +1,7 @@
 import { ArrowLeft } from "@phosphor-icons/react";
 import type { ReactElement } from "react";
 import { Alert } from "@/shared/ui/alert";
-import { Button } from "@/shared/ui/button";
+import { RetryButton } from "@/shared/ui/retry-button";
 import { Card } from "@/shared/ui/card";
 import { Icon } from "@/shared/ui/icon";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -18,9 +18,13 @@ function DocumentsListSkeleton() {
       <header className="mb-6">
         <h1 className="text-heading font-semibold text-foreground">Documentos</h1>
         <span className="sr-only">Carregando documentos</span>
-        <Skeleton className="mt-1 h-5.5 w-62" />
+        <Skeleton className="mt-1 h-5.5 w-62 bg-divider" />
       </header>
-      <Skeleton className="mb-3 h-4 w-26" />
+      <Skeleton className="mb-3 h-4 w-26 bg-divider" />
+      <div className="mb-5 flex flex-col gap-2">
+        <Skeleton className="h-5 w-44 bg-divider" />
+        <Skeleton className="h-4 w-72 max-w-full bg-divider" />
+      </div>
       <div className="flex flex-col gap-3">
         {Array.from({ length: 4 }, (_, index) => (
           <Card key={index} className="h-21 justify-center gap-2">
@@ -29,7 +33,7 @@ function DocumentsListSkeleton() {
           </Card>
         ))}
       </div>
-      <Skeleton className="mb-3 mt-8 h-4 w-38" />
+      <Skeleton className="mb-3 mt-8 h-4 w-38 bg-divider" />
       <div className="flex flex-col gap-3">
         {Array.from({ length: 2 }, (_, index) => (
           <Card key={index} className="h-21 justify-center gap-2">
@@ -70,11 +74,7 @@ function DocumentsError({ onRetry }: DocumentsErrorProps) {
         tone="error"
         title="Não foi possível carregar os documentos."
         className="max-w-none flex-wrap"
-        action={
-          <Button variant="secondary" size="s" onClick={onRetry}>
-            Tentar de novo
-          </Button>
-        }
+        action={<RetryButton onClick={onRetry} />}
       />
     </div>
   );
@@ -94,11 +94,7 @@ function DocumentReadingError({
         tone="error"
         title="Não foi possível abrir o documento."
         className="max-w-none flex-wrap"
-        action={
-          <Button variant="secondary" size="s" onClick={onRetry}>
-            Tentar de novo
-          </Button>
-        }
+        action={<RetryButton onClick={onRetry} />}
       />
     </div>
   );

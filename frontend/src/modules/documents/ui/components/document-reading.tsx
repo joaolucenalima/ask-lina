@@ -2,7 +2,7 @@ import { ArrowLeft, CalendarDots, ClockCounterClockwise } from "@phosphor-icons/
 import { motion } from "motion/react";
 import { useEffect, type ReactElement } from "react";
 import type { CorpusDocument } from "../../model/documents";
-import { rise, suppressNextEntrance } from "@/shared/lib/motion";
+import { riseWhen, suppressNextEntrance, useMotionAllowed } from "@/shared/lib/motion";
 import { formatIsoDate } from "@/shared/ui/lina/source-types";
 import { Alert } from "@/shared/ui/alert";
 import { Icon } from "@/shared/ui/icon";
@@ -15,12 +15,9 @@ type DocumentReadingProps = {
   effectiveVersionLink?: ReactElement;
 };
 
-/** Gap (s) between the blocks of the reading entrance; the whole sequence ends under ~0.7s. */
-const STEP = 0.06;
-
 function DocumentReading({ document, backLink, effectiveVersionLink }: DocumentReadingProps) {
   const { status, supersededBy: successor, effectiveVersion } = document;
-  const hasNotice = status !== "effective";
+  const readingEntrance = riseWhen(useMotionAllowed());
   const action = effectiveVersionLink ? (
     <NavigationLink link={effectiveVersionLink}>Ver versão em vigor</NavigationLink>
   ) : undefined;
@@ -29,25 +26,23 @@ function DocumentReading({ document, backLink, effectiveVersionLink }: DocumentR
   useEffect(() => suppressNextEntrance("documents-list"), []);
 
   return (
-    <article className="w-full max-w-(--width-reading) text-foreground">
-      <motion.div {...rise(0, 8)} className="flex">
+    <motion.article {...readingEntrance} className="w-full max-w-(--width-reading) text-foreground">
+      <div className="flex">
         <NavigationLink link={backLink} className="-ms-3 mb-5">
           <Icon icon={ArrowLeft} size="s" />
           Voltar
         </NavigationLink>
-      </motion.div>
+      </div>
 
       <header className="mb-6 max-w-none flex-wrap">
-        <motion.h1 {...rise(STEP)} className="text-heading font-semibold text-pretty">
-          {document.title}
-        </motion.h1>
-        <motion.p {...rise(STEP * 2)} className="mt-2 text-small text-muted-foreground">
+        <h1 className="text-heading font-semibold text-pretty">{document.title}</h1>
+        <p className="mt-2 text-small text-muted-foreground">
           {formatDocumentMetadata(document, status, successor)}
-        </motion.p>
+        </p>
       </header>
 
       {status === "superseded" && document.effectiveUntil ? (
-        <motion.div {...rise(STEP * 3)} className="mb-6">
+        <div className="mb-6">
           <Alert
             tone="neutral"
             icon={ClockCounterClockwise}
@@ -55,10 +50,10 @@ function DocumentReading({ document, backLink, effectiveVersionLink }: DocumentR
             title={`Esta versão foi substituída${successor ? ` pela ${successor}` : ""} em ${formatIsoDate(nextIsoDate(document.effectiveUntil))}.`}
             action={action}
           />
-        </motion.div>
+        </div>
       ) : null}
       {status === "future" ? (
-        <motion.div {...rise(STEP * 3)} className="mb-6">
+        <div className="mb-6">
           <Alert
             tone="info"
             icon={CalendarDots}
@@ -71,13 +66,10 @@ function DocumentReading({ document, backLink, effectiveVersionLink }: DocumentR
             }
             action={action}
           />
-        </motion.div>
+        </div>
       ) : null}
 
-      <motion.div
-        {...rise(hasNotice ? STEP * 4 : STEP * 3)}
-        className="rounded-medium border border-glass-stroke bg-surface px-5 py-6 shadow-bubble sm:p-8"
-      >
+      <div className="rounded-medium border border-glass-stroke bg-surface px-5 py-6 sm:p-8">
         <div className="flex flex-col gap-7">
           {document.items.map((item) => (
             <section key={item.number} aria-labelledby={`item-${item.number}`}>
@@ -88,8 +80,8 @@ function DocumentReading({ document, backLink, effectiveVersionLink }: DocumentR
             </section>
           ))}
         </div>
-      </motion.div>
-    </article>
+      </div>
+    </motion.article>
   );
 }
 

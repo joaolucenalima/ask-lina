@@ -57,7 +57,7 @@ function TraceTimeline({ timeline, selectedId, onSelect }: TraceTimelineProps) {
         </ul>
       </div>
 
-      <div className="hidden grid-cols-[13rem_1fr_4.5rem] gap-3 px-2 md:grid" aria-hidden>
+      <div className="hidden grid-cols-[13rem_1fr_4.5rem] gap-3 px-4 md:grid" aria-hidden>
         <span />
         <div className="relative h-4 text-caption text-muted-foreground">
           {ticks.map((tick) => (
@@ -83,24 +83,17 @@ function TraceTimeline({ timeline, selectedId, onSelect }: TraceTimelineProps) {
                 aria-pressed={selected}
                 onClick={() => onSelect(step.id)}
                 className={cn(
-                  "focus-ring grid w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 rounded-medium px-2 py-2 text-start transition-colors duration-(--duration-quick) ease-standard hover:bg-tint-hover md:grid-cols-[13rem_1fr_4.5rem]",
+                  "focus-ring relative grid w-full cursor-pointer grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 rounded-medium px-4 py-2 text-start transition-colors duration-(--duration-quick) ease-standard hover:bg-tint-hover md:grid-cols-[13rem_1fr_4.5rem]",
                   selected && "bg-nav-selected-bg hover:bg-nav-selected-bg",
                 )}
               >
                 <span className="min-w-0 md:row-span-1">
-                  <span className={cn("block text-small", selected && "font-semibold")}>
-                    {step.title}
-                  </span>
+                  <span className="block text-small">{step.title}</span>
                   <span className="hidden truncate text-caption text-muted-foreground md:block">
                     {step.subtitle}
                   </span>
                 </span>
-                <span
-                  className={cn(
-                    "col-start-2 row-start-1 text-end text-caption tabular-nums md:order-3 md:col-start-3 md:text-small",
-                    selected && "font-semibold",
-                  )}
-                >
+                <span className="col-start-2 row-start-1 text-end text-caption tabular-nums md:order-3 md:col-start-3 md:text-small">
                   {formatDuration(step.durationMs)}
                 </span>
                 <span

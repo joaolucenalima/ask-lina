@@ -1,6 +1,6 @@
 import { WarningCircle } from "@phosphor-icons/react";
 import { cn } from "@/shared/lib/utils";
-import { Button } from "@/shared/ui/button";
+import { RetryButton } from "@/shared/ui/retry-button";
 import { Icon } from "@/shared/ui/icon";
 
 type QuestionBubbleProps = Omit<React.ComponentProps<"div">, "children"> & {
@@ -38,9 +38,7 @@ function QuestionBubble({
             <Icon icon={WarningCircle} size="s" />
             Não enviada ·
           </span>
-          <Button variant="text" size="s" className="underline" onClick={onRetry}>
-            Tentar de novo
-          </Button>
+          <RetryButton onClick={onRetry} />
         </div>
       ) : time ? (
         <p data-slot="question-bubble-time" className="text-caption text-muted-foreground">

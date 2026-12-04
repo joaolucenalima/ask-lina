@@ -265,7 +265,10 @@ function TraceStepPanel({ step, final }: TraceStepPanelProps) {
   return (
     <section
       aria-labelledby={headingId}
-      className={cn("rounded-medium bg-info-bg p-4", step.kind === "error" && "bg-error-bg")}
+      className={cn(
+        "rounded-medium border border-glass-stroke bg-fill-1 p-4",
+        step.kind === "error" && "border-error-border bg-error-bg",
+      )}
     >
       <h3 id={headingId} className="text-small font-semibold">
         {step.title} · <span className="font-mono">{step.technicalName}</span>

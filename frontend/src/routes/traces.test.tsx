@@ -1,5 +1,5 @@
 import { RouterProvider, createMemoryHistory, createRouter } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearTraceCache } from "@/modules/traces/model/trace-detail";
@@ -341,7 +341,10 @@ describe("trace detail modal", () => {
     await renderAt(`/traces?trace=${TRACE_ID}`);
 
     const dialog = await screen.findByRole("dialog");
-    await userEvent.click(await within(dialog).findByRole("button", { name: "Tentar de novo" }));
+    const retry = await within(dialog).findByRole("button", { name: "Tentar de novo" });
+    await act(async () => {
+      await userEvent.click(retry);
+    });
     expect(await screen.findByText("Linha do tempo · 6,5 s")).toBeInTheDocument();
   });
 

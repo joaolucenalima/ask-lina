@@ -86,7 +86,7 @@ const viewportVariants = cva("fixed inset-0 z-40 flex", {
 const popupVariants = cva(
   cn(
     sheetSurfaceClasses,
-    "relative touch-auto overflow-y-auto overscroll-contain transition-[transform,opacity] duration-(--duration-open) ease-standard data-swiping:select-none data-swiping:duration-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-[calc(var(--drawer-swipe-strength,1)*250ms)]",
+    "relative touch-auto overflow-y-auto overscroll-contain transition-[transform,opacity] duration-(--duration-open) ease-standard data-swiping:select-none data-swiping:duration-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-[calc(var(--drawer-swipe-strength,1)*var(--duration-quick))]",
   ),
   {
     variants: {
@@ -114,7 +114,7 @@ function SheetContent({ className, children, showHandle, ...props }: SheetConten
     <Drawer.Portal>
       <Drawer.Backdrop
         data-slot="sheet-overlay"
-        className="fixed inset-0 z-40 min-h-dvh bg-overlay opacity-[calc(1-var(--drawer-swipe-progress,0))] transition-opacity duration-(--duration-open) ease-standard data-swiping:duration-0 data-starting-style:opacity-0 data-ending-style:opacity-0"
+        className="fixed inset-0 z-40 min-h-dvh bg-overlay opacity-[calc(1-var(--drawer-swipe-progress,0))] transition-opacity duration-(--duration-open) ease-standard data-swiping:duration-0 data-starting-style:opacity-0 data-ending-style:opacity-0 data-ending-style:duration-(--duration-quick)"
       />
       <Drawer.Viewport className={viewportVariants({ side })}>
         <Drawer.Popup

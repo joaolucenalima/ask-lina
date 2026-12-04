@@ -60,7 +60,7 @@ function FilterSelect({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="focus-ring h-control-m max-w-full cursor-pointer appearance-none rounded-full border border-border bg-surface ps-4 pe-10 text-small text-foreground hover:border-border-hover"
+        className="focus-ring h-control-m max-w-full cursor-pointer appearance-none rounded-medium border border-border bg-surface ps-4 pe-10 text-small text-foreground transition-colors duration-(--duration-quick) ease-standard hover:border-border-hover"
       >
         {children}
       </select>
@@ -106,7 +106,7 @@ function TraceFilterBar({ filters, showOrigin, sessions, onChange }: TraceFilter
             clearTimeout(timer.current);
             timer.current = setTimeout(() => onChange({ q: value.trim() }), 350);
           }}
-          className="focus-ring h-control-m w-full rounded-full border border-border bg-surface ps-10 pe-4 text-small text-foreground placeholder:text-placeholder hover:border-border-hover"
+          className="focus-ring h-control-m w-full rounded-medium border border-border bg-surface ps-10 pe-4 text-small text-foreground transition-colors duration-(--duration-quick) ease-standard placeholder:text-placeholder hover:border-border-hover"
         />
       </label>
       <FilterSelect
@@ -256,7 +256,7 @@ function TracesTable({
         sessions={sessions}
         onChange={onFiltersChange}
       />
-      <div className="overflow-hidden rounded-large border border-glass-stroke bg-surface shadow-bubble">
+      <div className="overflow-hidden rounded-large border border-glass-stroke bg-surface">
         {page.rows.length ? (
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Tabela de traces">
             <table className="w-full min-w-176 border-collapse text-start">

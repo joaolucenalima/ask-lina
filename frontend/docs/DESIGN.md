@@ -52,6 +52,7 @@ Nunca como: **chat de IA / SaaS genérico**; **portal bancário burocrático** (
 
 ## Registro de decisões
 
+- 2026-12-04 — A recuperação usa o botão secundário pequeno “Tentar de novo”, com preenchimento sutil ao passar o mouse. Navegação e etapa selecionada usam fundo petróleo suave e raio médio. Data e filtros usam o mesmo formato de campo. Documentos entram como um bloco. As entradas usam 250 ms e as saídas e interações rápidas usam 150 ms.
 - 2026-12-03 — Computador e celular com a mesma prioridade.
 - 2026-12-03 — Voz amigável, mas direta.
 - 2026-12-03 — Sensação calma, leve e acolhedora. Nunca chat de IA genérico nem portal bancário burocrático.
