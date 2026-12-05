@@ -7,7 +7,9 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+from app.timeutil import as_utc, utc_now
 
 
 class Ticket(BaseModel):
@@ -18,6 +20,11 @@ class Ticket(BaseModel):
     reference_date: date
     category: str
     reason: str
+
+    @field_validator("created_at")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        return as_utc(value)
 
 
 class EscalationStore:
@@ -69,7 +76,7 @@ class EscalationStore:
     ) -> Ticket:
         ticket = Ticket(
             ticket_id=f"TCK-{uuid.uuid4().hex[:8].upper()}",
-            created_at=datetime.now().replace(microsecond=0),
+            created_at=utc_now(),
             trace_id=trace_id,
             question=question,
             reference_date=reference_date,

@@ -36,7 +36,7 @@ type TextFieldProps = Omit<
 };
 
 /**
- * Chat composer: auto-growing pill with a circular Send button. Enter sends, Shift+Enter adds a
+ * Chat composer: auto-growing pill with a circular Send button, always vertically centred. Enter sends, Shift+Enter adds a
  * line (Enter while composing with an IME is left alone). The pill turns into a rounded
  * rectangle from 4 lines on, measured from the textarea's scroll height, so it also follows
  * wrapping. Growth uses CSS `field-sizing: content`, with a JS height fallback where it is
@@ -135,8 +135,8 @@ function TextField({
         data-slot="text-field-control"
         data-large={large ? "" : undefined}
         className={cn(
-          "flex gap-3 border border-border bg-surface p-1.75 pl-5.75 transition-[border-color,box-shadow] duration-(--duration-quick) ease-standard",
-          large ? "items-end rounded-large" : "items-end rounded-full",
+          "flex items-center gap-3 border border-border bg-surface p-1.75 pl-5.75 transition-[border-color,box-shadow] duration-(--duration-quick) ease-standard",
+          large ? "rounded-large" : "rounded-full",
           "hover:border-border-hover focus-within:border-focus focus-within:inset-ring-1 focus-within:inset-ring-focus",
           disabled &&
             "border-divider bg-fill-1 hover:border-divider focus-within:border-divider focus-within:inset-ring-0",
