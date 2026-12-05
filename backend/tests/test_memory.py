@@ -1,6 +1,6 @@
 """Conversation memory in Redis (fakeredis): history, ownership and the sliding 3-day TTL."""
 
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import fakeredis
 import pytest
@@ -14,7 +14,7 @@ DAY = 24 * 3600
 
 class Clock:
     def __init__(self) -> None:
-        self.now = datetime(2026, 10, 28, 10, 0, 0)
+        self.now = datetime(2026, 10, 28, 10, 0, 0, tzinfo=UTC)
 
     def __call__(self) -> datetime:
         return self.now
@@ -173,3 +173,17 @@ def test_redis_down_raises_and_ping_reports_it() -> None:
     assert dead.ping() is False
     with pytest.raises(redis.RedisError):
         dead.recent("s", 3)
+
+
+def test_timestamps_are_utc_and_legacy_naive_values_are_server_local(
+    memory: ConversationMemory, fake_redis: fakeredis.FakeRedis
+) -> None:
+    add(memory, "s1", "Prazo?")
+    turn = memory.messages("s1")[0]
+    assert turn.created_at.tzinfo is not None and turn.created_at.utcoffset() == timedelta(0)
+    assert '"created_at":"2026-10-28T10:00:00Z"' in fake_redis.lrange("t:conv:s1:turns", 0, -1)[0]
+
+    naive = datetime(2026, 10, 28, 7, 0, 0)  # written by an older version with datetime.now()
+    fake_redis.hset("t:conv:s1", "updated_at", naive.isoformat())
+    summary = memory.summary("s1")
+    assert summary is not None and summary.updated_at == naive.astimezone(UTC)

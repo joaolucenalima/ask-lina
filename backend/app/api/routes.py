@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import AsyncIterable, Callable
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from functools import partial
 from threading import Lock
 from typing import Annotated, Any, Literal
@@ -41,6 +41,7 @@ from app.api.sse import chat_events
 from app.config import Settings
 from app.observability.tracing import TraceDigest, TraceEvent, TraceStore
 from app.retrieval.catalog import DocumentCatalog
+from app.timeutil import as_utc
 
 router = APIRouter()
 
@@ -382,8 +383,14 @@ def list_traces(
     q: Annotated[
         str | None, Query(max_length=200, description="Trecho da pergunta ou do trace_id.")
     ] = None,
-    since: Annotated[date | None, Query(description="A partir desta data (inclusive).")] = None,
-    until: Annotated[date | None, Query(description="Até esta data (inclusive).")] = None,
+    since: Annotated[
+        datetime | None,
+        Query(description="A partir deste instante (inclusive; sem fuso, vale UTC)."),
+    ] = None,
+    until: Annotated[
+        datetime | None,
+        Query(description="Até este instante (inclusive; sem fuso, vale UTC)."),
+    ] = None,
     origin: Annotated[
         Literal["chat", "api", "cli", "eval"] | None, Query(description="Só uma origem.")
     ] = None,
@@ -398,13 +405,16 @@ def list_traces(
     store = _trace_store(request)
     local = _settings(request).api_local_traces
     needle = q.strip().lower() if q else ""
+    # The browser sends its own midnight as an instant: the period follows the user's zone.
+    start = _utc_instant(since)
+    end = _utc_instant(until)
 
     def keep(when: datetime, question: str, trace_id: str, kind: str, act: str | None) -> bool:
         return (
             (not action or act == action)
             and (not origin or kind == origin)
-            and (not since or when.date() >= since)
-            and (not until or when.date() <= until)
+            and (not start or when >= start)
+            and (not end or when <= end)
             and (not needle or needle in question.lower() or needle in trace_id)
         )
 
@@ -428,7 +438,7 @@ def list_traces(
                 if not _no_owner(memory, owner, digest.origin, digest.session_id):
                     continue
                 kind = _local_origin(digest.origin)
-                when = digest.ts.astimezone().replace(tzinfo=None)
+                when = as_utc(digest.ts)
                 if keep(when, digest.question, digest.trace_id, kind, digest.action):
                     rows.append((when, 0, partial(_local_item, digest, kind, when)))
     except redis.RedisError:
@@ -438,6 +448,12 @@ def list_traces(
     items = [build() for _, _, build in rows[offset : offset + limit]]
     return TraceListResponse(total=len(rows), limit=limit, offset=offset, traces=items,
                              local_traces=local)
+
+
+def _utc_instant(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
 def _owner_item(

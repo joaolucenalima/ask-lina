@@ -33,12 +33,14 @@ const searchSchema = z.object({
 
 const DEFAULT_PERIOD: TracePeriod = "7";
 
-/** First day of the period, as local `yyyy-mm-dd` (the day itself counts as day 1). */
+/** Start of the period's first day in the user's own time zone, as an ISO instant (today
+ * counts as day 1), so the server filters by the user's days, not by UTC days. */
 function sinceFor(period: TracePeriod): string | undefined {
   if (period === "all") return undefined;
   const day = new Date();
   day.setDate(day.getDate() - (Number(period) - 1));
-  return getTodayIsoDate(day);
+  day.setHours(0, 0, 0, 0);
+  return day.toISOString();
 }
 
 export const Route = createFileRoute("/traces")({

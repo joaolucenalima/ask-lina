@@ -21,6 +21,7 @@ from pydantic import BaseModel
 
 from app.agent.guards.input_guard import normalize_text
 from app.agent.schemas import LinaAnswer
+from app.timeutil import utc_now
 
 _SPACES = re.compile(r"\s+")
 
@@ -114,7 +115,7 @@ class ResponseCache:
                 "(cache_key, created_at, trace_id, corpus_version, prompt_version, model, effort,"
                 " answer_json, hits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
                 (
-                    key, datetime.now().replace(microsecond=0).isoformat(), trace_id,
+                    key, utc_now().isoformat(), trace_id,
                     corpus_version, prompt_version, model, effort, answer.model_dump_json(),
                 ),
             )

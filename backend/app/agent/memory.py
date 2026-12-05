@@ -25,11 +25,12 @@ from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any, cast
 
 import redis
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from redis.backoff import ExponentialBackoff
 from redis.retry import Retry
 
 from app.agent.schemas import Action
+from app.timeutil import as_utc, utc_now
 
 if TYPE_CHECKING:
     from app.config import Settings
@@ -50,6 +51,11 @@ class Turn(BaseModel):
     # Full answer for the history panel: LinaAnswer + trace_id + cache_hit (None if unknown).
     payload: dict[str, Any] | None = None
 
+    @field_validator("created_at")
+    @classmethod
+    def _utc(cls, value: datetime) -> datetime:
+        return as_utc(value)
+
 
 class SessionSummary(BaseModel):
     session_id: str
@@ -58,6 +64,11 @@ class SessionSummary(BaseModel):
     updated_at: datetime
     turns: int
     expires_at: datetime | None
+
+    @field_validator("started_at", "updated_at", "expires_at")
+    @classmethod
+    def _utc(cls, value: datetime | None) -> datetime | None:
+        return as_utc(value) if value is not None else None
 
 
 def check_session_id(session_id: str) -> str:
@@ -89,7 +100,7 @@ class ConversationMemory:
         client: redis.Redis,
         prefix: str = "lina",
         retention_days: int = 3,
-        clock: Callable[[], datetime] = datetime.now,
+        clock: Callable[[], datetime] = utc_now,
     ) -> None:
         """`client` must use decode_responses=True. Building the object does not connect:
         Redis is only needed when a session is used."""
@@ -115,7 +126,7 @@ class ConversationMemory:
         return f"{self.prefix}:owner:{owner}:convs"
 
     def _now(self) -> datetime:
-        return self.clock().replace(microsecond=0)
+        return as_utc(self.clock().replace(microsecond=0))
 
     def _expire(self, pipe: Any, *keys: str) -> None:
         for key in keys:
@@ -230,7 +241,7 @@ class ConversationMemory:
         meta, count = cast(tuple[dict[str, str], int], tuple(pipe.execute()))
         if not meta or not count:
             return None
-        updated_at = datetime.fromisoformat(meta["updated_at"])
+        updated_at = as_utc(datetime.fromisoformat(meta["updated_at"]))
         return SessionSummary(
             session_id=session_id,
             title=meta.get("title", ""),
